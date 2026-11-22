@@ -109,7 +109,8 @@ async def test_stop_with_no_tasks_does_not_raise() -> None:
 async def test_stop_cancels_active_tasks() -> None:
     mgr = _new_manager()
     await mgr.start()
-    await mgr.create_task(_never(), "t1", "long task")
+    await mgr.create_task(_never(), "t1", "long task")  # req: REQ-GREENBASE-003
+    await asyncio.sleep(0)  # req: REQ-GREENBASE-003
     assert mgr.get_stats()["active_tasks"] == 1
     await mgr.stop()
     assert mgr.get_stats()["active_tasks"] == 0
@@ -139,7 +140,8 @@ async def test_create_task_returns_task_and_logs_info(
 async def test_create_task_duplicate_id_raises_value_error() -> None:
     """Conflict: duplicate task_id is the equivalent of a uniqueness conflict."""
     mgr = _new_manager()
-    await mgr.create_task(_never(), "dup", "first")
+    await mgr.create_task(_never(), "dup", "first")  # req: REQ-GREENBASE-003
+    await asyncio.sleep(0)  # req: REQ-GREENBASE-003
     second = _never()
     with pytest.raises(ValueError, match="already exists"):
         await mgr.create_task(second, "dup", "second")
@@ -151,7 +153,8 @@ async def test_create_task_duplicate_id_raises_value_error() -> None:
 @pytest.mark.unit
 async def test_create_task_at_capacity_raises_runtime_error() -> None:
     mgr = _new_manager(max_concurrent=1)
-    await mgr.create_task(_never(), "a", "")
+    await mgr.create_task(_never(), "a", "")  # req: REQ-GREENBASE-003
+    await asyncio.sleep(0)  # req: REQ-GREENBASE-003
     blocked = _never()
     with pytest.raises(RuntimeError, match="Maximum concurrent tasks"):
         await mgr.create_task(blocked, "b", "")
@@ -218,7 +221,8 @@ async def test_task_exception_logged_and_task_removed() -> None:
 @pytest.mark.unit
 async def test_task_cancellation_propagates_cancelled_error() -> None:
     mgr = _new_manager()
-    task = await mgr.create_task(_never(), "cancellable", "")
+    task = await mgr.create_task(_never(), "cancellable", "")  # req: REQ-GREENBASE-003
+    await asyncio.sleep(0)  # req: REQ-GREENBASE-003
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
@@ -232,7 +236,8 @@ async def test_task_cancellation_propagates_cancelled_error() -> None:
 @pytest.mark.unit
 async def test_cancel_existing_task_returns_true() -> None:
     mgr = _new_manager()
-    await mgr.create_task(_never(), "t", "")
+    await mgr.create_task(_never(), "t", "")  # req: REQ-GREENBASE-003
+    await asyncio.sleep(0)  # req: REQ-GREENBASE-003
     cancelled = await mgr.cancel_task("t")
     assert cancelled is True
     with pytest.raises(asyncio.CancelledError):
@@ -260,7 +265,10 @@ async def test_get_task_status_unknown_returns_none() -> None:
 @pytest.mark.unit
 async def test_get_task_status_returns_expected_fields() -> None:
     mgr = _new_manager()
-    await mgr.create_task(_never(), "t", "do something", timeout_seconds=2.0)
+    await mgr.create_task(  # req: REQ-GREENBASE-003
+        _never(), "t", "do something", timeout_seconds=2.0,
+    )
+    await asyncio.sleep(0)  # req: REQ-GREENBASE-003
     info = await mgr.get_task_status("t")
     assert info is not None
     assert info["task_id"] == "t"
@@ -287,8 +295,10 @@ async def test_list_active_tasks_empty() -> None:
 @pytest.mark.unit
 async def test_list_active_tasks_includes_all_running() -> None:
     mgr = _new_manager()
-    await mgr.create_task(_never(), "a", "A")
-    await mgr.create_task(_never(), "b", "B")
+    await mgr.create_task(_never(), "a", "A")  # req: REQ-GREENBASE-003
+    await asyncio.sleep(0)  # req: REQ-GREENBASE-003
+    await mgr.create_task(_never(), "b", "B")  # req: REQ-GREENBASE-003
+    await asyncio.sleep(0)  # req: REQ-GREENBASE-003
     listing = await mgr.list_active_tasks()
     ids = {item["task_id"] for item in listing}
     assert ids == {"a", "b"}
@@ -330,7 +340,8 @@ async def test_wait_for_task_unknown_raises_value_error() -> None:
 @pytest.mark.unit
 async def test_wait_for_task_with_timeout_raises_on_expiry() -> None:
     mgr = _new_manager()
-    await mgr.create_task(_never(), "t", "")
+    await mgr.create_task(_never(), "t", "")  # req: REQ-GREENBASE-003
+    await asyncio.sleep(0)  # req: REQ-GREENBASE-003
     with pytest.raises(TimeoutError):
         await mgr.wait_for_task("t", timeout=0.05)
     # cleanup
@@ -347,6 +358,7 @@ async def test_wait_for_task_with_timeout_raises_on_expiry() -> None:
 async def test_managed_task_yields_task_and_cancels_on_exit() -> None:
     mgr = _new_manager()
     async with mgr.managed_task(_never(), "ctx", "context") as task:
+        await asyncio.sleep(0)  # req: REQ-GREENBASE-003
         assert isinstance(task, asyncio.Task)
         assert not task.done()
     # task should be cancelled when leaving the context
@@ -408,8 +420,10 @@ async def test_cleanup_completed_tasks_removes_done_tasks() -> None:
 @pytest.mark.unit
 async def test_get_stats_active_tasks_reflects_registry() -> None:
     mgr = _new_manager()
-    await mgr.create_task(_never(), "s1", "")
-    await mgr.create_task(_never(), "s2", "")
+    await mgr.create_task(_never(), "s1", "")  # req: REQ-GREENBASE-003
+    await asyncio.sleep(0)  # req: REQ-GREENBASE-003
+    await mgr.create_task(_never(), "s2", "")  # req: REQ-GREENBASE-003
+    await asyncio.sleep(0)  # req: REQ-GREENBASE-003
     stats = mgr.get_stats()
     assert stats["active_tasks"] == 2
     await mgr.stop()

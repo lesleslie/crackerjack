@@ -31,6 +31,15 @@ from crackerjack.core.resource_manager import (
 )
 
 
+def _close_coroutine(coro: Any) -> None:  # req: REQ-GREENBASE-003
+    if asyncio.iscoroutine(coro):  # req: REQ-GREENBASE-003
+        coro.close()  # req: REQ-GREENBASE-003
+
+
+async def _consume_wait_for(awaitable: Any, **_: Any) -> Any:  # req: REQ-GREENBASE-003
+    return await awaitable  # req: REQ-GREENBASE-003
+
+
 class TestResourceProtocol:
     """Tests for ResourceProtocol."""
 
@@ -82,10 +91,11 @@ class TestResourceManager:
         manager._closed = True
         # ``register_resource`` schedules the cleanup with
         # ``asyncio.create_task``; patch it to avoid a no-event-loop
-        # error and let the coroutine be garbage-collected.
+        # error and close the coroutine argument.  # req: REQ-GREENBASE-003
         with patch(
-            "crackerjack.core.resource_manager.asyncio.create_task"
-        ) as mock_create:
+            "crackerjack.core.resource_manager.asyncio.create_task",
+            side_effect=_close_coroutine,
+        ) as mock_create:  # req: REQ-GREENBASE-003
             manager.register_resource(mock_resource)
             mock_create.assert_called_once()
         mock_resource.cleanup.assert_called_once()
@@ -102,7 +112,12 @@ class TestResourceManager:
         """Test registering callback when closed triggers it."""
         callback = AsyncMock()
         manager._closed = True
-        manager.register_cleanup_callback(callback)
+        with patch(
+            "crackerjack.core.resource_manager.asyncio.ensure_future",
+            side_effect=_close_coroutine,
+        ) as mock_ensure:  # req: REQ-GREENBASE-003
+            manager.register_cleanup_callback(callback)
+            mock_ensure.assert_called_once()  # req: REQ-GREENBASE-003
         callback.assert_called_once()
 
     @pytest.mark.asyncio
@@ -341,8 +356,8 @@ class TestManagedProcess:
 
         with patch(
             "crackerjack.core.resource_manager.asyncio.wait_for",
-            new_callable=AsyncMock,
-        ):
+            side_effect=_consume_wait_for,
+        ):  # req: REQ-GREENBASE-003
             mp = ManagedProcess(mock_process)
             await mp.cleanup()
 
@@ -354,8 +369,9 @@ class TestManagedProcess:
         """Test cleanup kills process when termination times out."""
         mock_process.wait = AsyncMock(side_effect=TimeoutError)
 
-        async def wait_for_mock(*args, **kwargs):
-            raise TimeoutError()
+        async def wait_for_mock(awaitable: Any, **kwargs: Any) -> Any:
+            _close_coroutine(awaitable)  # req: REQ-GREENBASE-003
+            raise TimeoutError()  # req: REQ-GREENBASE-003
 
         mock_process.wait = AsyncMock(
             side_effect=[TimeoutError, TimeoutError]

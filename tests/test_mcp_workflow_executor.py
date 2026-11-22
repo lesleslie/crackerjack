@@ -5,6 +5,7 @@ Tests execute_crackerjack_workflow and related async workflow execution function
 
 import pytest
 import time
+import typing as t
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from crackerjack.mcp.tools.workflow_executor import (
@@ -24,6 +25,13 @@ from crackerjack.mcp.tools.workflow_executor import (
 )
 
 
+def _consume_background_coro(  # req: REQ-GREENBASE-003
+    coro: t.Coroutine[t.Any, t.Any, t.Any],
+) -> MagicMock:
+    coro.close()  # req: REQ-GREENBASE-003
+    return MagicMock()  # req: REQ-GREENBASE-003
+
+
 class TestExecuteCrackerjackWorkflow:
     """Tests for execute_crackerjack_workflow function."""
 
@@ -36,7 +44,7 @@ class TestExecuteCrackerjackWorkflow:
 
             mock_context = MagicMock()
             mock_ctx.return_value = mock_context
-            mock_task.return_value = MagicMock()
+            mock_task.side_effect = _consume_background_coro  # req: REQ-GREENBASE-003
 
             result = await execute_crackerjack_workflow(
                 args="test",
@@ -57,7 +65,7 @@ class TestExecuteCrackerjackWorkflow:
 
             mock_context = MagicMock()
             mock_ctx.return_value = mock_context
-            mock_task.return_value = MagicMock()
+            mock_task.side_effect = _consume_background_coro  # req: REQ-GREENBASE-003
 
             result = await execute_crackerjack_workflow(
                 args="test",
@@ -75,7 +83,7 @@ class TestExecuteCrackerjackWorkflow:
 
             mock_context = MagicMock()
             mock_ctx.return_value = mock_context
-            mock_task.return_value = MagicMock()
+            mock_task.side_effect = _consume_background_coro  # req: REQ-GREENBASE-003
 
             await execute_crackerjack_workflow(args="test", kwargs={})
 

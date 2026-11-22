@@ -6,9 +6,15 @@ process/task management, and leak detection.
 
 import asyncio
 from pathlib import Path
+from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+
+
+def _close_coroutine(coro: Any) -> None:  # req: REQ-GREENBASE-003
+    if asyncio.iscoroutine(coro):  # req: REQ-GREENBASE-003
+        coro.close()  # req: REQ-GREENBASE-003
 
 from crackerjack.core.resource_manager import (
     ManagedFileHandle,
@@ -74,7 +80,10 @@ class TestResourceManagerRegistration:
         resource = Mock()
         resource.cleanup = AsyncMock()
 
-        with patch("asyncio.create_task") as mock_create_task:
+        with patch(
+            "asyncio.create_task",
+            side_effect=_close_coroutine,
+        ) as mock_create_task:  # req: REQ-GREENBASE-003
             manager.register_resource(resource)
 
             # Should cleanup immediately
@@ -103,7 +112,10 @@ class TestResourceManagerRegistration:
             nonlocal callback_executed
             callback_executed = True
 
-        with patch("asyncio.ensure_future") as mock_ensure:
+        with patch(
+            "asyncio.ensure_future",
+            side_effect=_close_coroutine,
+        ) as mock_ensure:  # req: REQ-GREENBASE-003
             manager.register_cleanup_callback(cleanup_callback)
 
             # Should execute immediately
@@ -842,10 +854,15 @@ class TestGlobalResourceManagement:
         manager1.register_resource(resource1)
         manager2.register_resource(resource2)
 
-        register_global_resource_manager(manager1)
-        register_global_resource_manager(manager2)
-
-        await cleanup_all_global_resources()
+        # The module-level registry is shared across the whole test session,
+        # so pin it to the two managers under test.  Without this, a manager
+        # registered by another test file leaks in and its ``cleanup_all``
+        # may not return a coroutine.
+        with patch(
+            "crackerjack.core.resource_manager._global_managers",
+            {manager1, manager2},
+        ):
+            await cleanup_all_global_resources()
 
         # Resources should be cleaned up
         resource1.cleanup.assert_called_once()

@@ -185,6 +185,8 @@ class TestWebSocketAuthentication:
         # Create mock websocket without user
         mock_ws = AsyncMock()
         mock_ws.id = "test_conn_id"
+        mock_ws.user = None  # req: REQ-GREENBASE-003
+        mock_ws.send = AsyncMock()  # req: REQ-GREENBASE-003
 
         await server.on_connect(mock_ws, "test_conn_id")
 

@@ -168,7 +168,11 @@ class TestValidateAwaitableResult:
         async def _x() -> int:
             return 1
         # ``_x()`` is awaitable, so validation passes.
-        workflow_executor._validate_awaitable_result(_x(), "run", object())
+        coro = _x()  # req: REQ-GREENBASE-003
+        try:  # req: REQ-GREENBASE-003
+            workflow_executor._validate_awaitable_result(coro, "run", object())
+        finally:  # req: REQ-GREENBASE-003
+            coro.close()  # req: REQ-GREENBASE-003
 
     def test_non_awaitable_raises(self) -> None:
         with pytest.raises(ValueError, match="non-awaitable"):
@@ -478,8 +482,8 @@ class TestExecuteCrackerjackWorkflow:
             return_value=None,
         ), patch(
             "crackerjack.mcp.tools.workflow_executor.asyncio.create_task",
-            return_value=fake_task,
-        ), patch(
+            side_effect=lambda coro: (coro.close(), fake_task)[1],
+        ), patch(  # req: REQ-GREENBASE-003
             "crackerjack.mcp.tools.workflow_executor._update_progress",
         ):
             out = _run(
