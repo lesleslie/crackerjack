@@ -75,17 +75,21 @@ class TestCorePerformanceBenchmarks:
 
         benchmark(track_multiple_tasks)
 
-    @pytest.mark.asyncio
-    async def test_async_timeout_context_performance(self, benchmark: BenchmarkFixture) -> None:
+    def test_async_timeout_context_performance(  # req: REQ-GREENBASE-003
+        self, benchmark: BenchmarkFixture,
+    ) -> None:
         """Benchmark async timeout context performance."""
         manager = AsyncTimeoutManager()
 
-        async def run_with_timeout_context():
+        async def run_with_timeout_context_async() -> None:
             for _ in range(10):
                 async with manager.timeout_context("test_op", timeout=1.0):
                     await asyncio.sleep(0.01)
 
-        await benchmark(run_with_timeout_context)
+        def run_with_timeout_context() -> None:  # req: REQ-GREENBASE-003
+            asyncio.run(run_with_timeout_context_async())  # req: REQ-GREENBASE-003
+
+        benchmark(run_with_timeout_context)  # req: REQ-GREENBASE-003
 
     def test_timeout_manager_with_timeout_performance(self, benchmark: BenchmarkFixture) -> None:
         """Benchmark AsyncTimeoutManager with_timeout performance."""

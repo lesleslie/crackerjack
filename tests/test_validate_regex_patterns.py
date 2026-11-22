@@ -55,15 +55,19 @@ X = re.compile(r"foo")
 
 
 def test_validate_file_detects_bad_replacement_syntax(tmp_path: Path) -> None:
+    # The generated module is written with a raw string so the ``\\g <1>``
+    # replacement reaches the file as-is.  A non-raw fixture would emit
+    # "invalid escape sequence" while Python parses the temporary module.
+    # req: REQ-GREENBASE-005
     bad_replacement = write(
         tmp_path,
         "pkg/b.py",
-        """
+        r"""
 import re
 
 def f(s: str) -> str:
     return re.sub(r"([ab])", "\\g <1>", s)
-""",
+""",  # req: REQ-GREENBASE-005
     )
 
     issues = validator.validate_file(bad_replacement)

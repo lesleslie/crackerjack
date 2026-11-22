@@ -1,45 +1,42 @@
 """Tests for validate_input_validator_patterns tool."""
 
-import sys
-from pathlib import Path
-from unittest.mock import MagicMock, patch
-
 # Import via the installed ``crackerjack`` package — the manual
 # ``sys.path.insert(0, ...)`` trick this used to do shadowed the
 # editable install in worktrees and made oneiric's transitive
 # ``from fastmcp import FastMCP`` fail. The package import is the
 # only way every other test in the suite does it, and it makes the
 # test hermetic.
-from crackerjack.tools.validate_input_validator_patterns import (
-    test_code_injection_patterns,
-    test_env_var_validation,
-    test_integration_with_validator,
-    test_job_id_validation,
-    test_sql_injection_patterns,
+#
+# The module is imported rather than its ``test_*`` helpers by name:
+# pytest collects any ``test_*`` name in a test module's namespace as
+# a test, and these helpers return a bool, which pytest reports as a
+# ``PytestReturnNotNoneWarning``.  # req: REQ-GREENBASE-005
+from crackerjack.tools import (  # req: REQ-GREENBASE-005
+    validate_input_validator_patterns as validator_patterns,  # req: REQ-GREENBASE-005
 )
 
 
 def test_sql_injection_patterns_detects():
     """Test SQL injection patterns are detected."""
-    result = test_sql_injection_patterns()
+    result = validator_patterns.test_sql_injection_patterns()  # req: REQ-GREENBASE-005
     assert result is True, "SQL injection pattern tests should pass"
 
 
 def test_code_injection_patterns_detects():
     """Test code injection patterns are detected."""
-    result = test_code_injection_patterns()
+    result = validator_patterns.test_code_injection_patterns()  # req: REQ-GREENBASE-005
     assert result is True, "Code injection pattern tests should pass"
 
 
 def test_job_id_validation_valid():
     """Test job ID validation accepts valid formats."""
-    result = test_job_id_validation()
+    result = validator_patterns.test_job_id_validation()  # req: REQ-GREENBASE-005
     assert result is True, "Job ID validation tests should pass"
 
 
 def test_env_var_validation_valid():
     """Test environment variable validation."""
-    result = test_env_var_validation()
+    result = validator_patterns.test_env_var_validation()  # req: REQ-GREENBASE-005
     assert result is True, "Environment variable validation tests should pass"
 
 
@@ -48,13 +45,10 @@ def test_integration_with_validator():
     # Note: This test validates that the integration function exists and works
     # Full integration testing requires actual SecureInputValidator instance
 
-    # Test that we can import and call the function
-    from crackerjack.tools.validate_input_validator_patterns import (
-        test_integration_with_validator as test_func,
-    )
-
     # Verify it's a callable function
-    assert callable(test_func), "test_integration_with_validator should be callable"
+    assert callable(
+        validator_patterns.test_integration_with_validator,
+    ), "test_integration_with_validator should be callable"
 
     # The actual function tests the real SecureInputValidator patterns
     # We've validated those patterns work in the individual tests above
