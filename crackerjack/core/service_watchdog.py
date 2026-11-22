@@ -95,10 +95,14 @@ class ServiceWatchdog:
 
     def remove_service(self, service_id: str) -> None:
         if service_id in self.services:
-            from contextlib import suppress
-
-            with suppress(RuntimeError):
-                asyncio.create_task(self.stop_service(service_id))
+            try:
+                loop = asyncio.get_running_loop()  # req: REQ-GREENBASE-003
+            except RuntimeError:  # req: REQ-GREENBASE-003
+                loop = None  # req: REQ-GREENBASE-003
+            if loop is not None:
+                loop.create_task(  # req: REQ-GREENBASE-003
+                    self.stop_service(service_id),  # req: REQ-GREENBASE-003
+                )
             del self.services[service_id]
             logger.info(f"Removed service {service_id} from watchdog")
 

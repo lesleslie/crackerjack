@@ -6,6 +6,7 @@ and service watchdog components to ensure they prevent hanging.
 
 import asyncio
 import time
+import warnings
 from unittest.mock import Mock
 
 import pytest
@@ -326,6 +327,31 @@ class TestServiceWatchdog:
         watchdog.remove_service("test_service")
 
         assert "test_service" not in watchdog.services
+
+    def test_remove_service_without_running_loop_leaks_no_coroutine(
+        self, watchdog, test_service_config
+    ) -> None:
+        """Removing a service outside a running loop must not leak a coroutine.
+
+        ``remove_service`` used to build ``self.stop_service(service_id)`` and
+        hand it to ``asyncio.create_task`` inside a ``suppress(RuntimeError)``:
+        with no running loop ``create_task`` raised, the already-created
+        coroutine was left unclosed, and Python reported
+        "coroutine 'stop_service' was never awaited".
+        """
+        watchdog.add_service("test_service", test_service_config)
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            watchdog.remove_service("test_service")
+
+        assert "test_service" not in watchdog.services
+        assert not [
+            w
+            for w in caught
+            if issubclass(w.category, RuntimeWarning)
+            and "never awaited" in str(w.message)
+        ]  # req: REQ-GREENBASE-003
 
     def test_service_status_properties(self, test_service_config) -> None:
         """Test service status properties."""
