@@ -633,6 +633,7 @@ norecursedirs = [
     ".venv",
     "__pycache__",
     "node_modules",
+    ".*",  # req: REQ-GREENBASE-005
 ]
 markers = [
     "unit: marks test as a unit test",
