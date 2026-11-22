@@ -31,6 +31,9 @@ class TestErrorType(str, Enum):
     UNKNOWN = "unknown"
 
 
+TestErrorType.__test__ = False  # ty: ignore[missing-attribute]  # req: REQ-GREENBASE-005
+
+
 @dataclass
 class TestFailure:
     test_name: str
@@ -56,6 +59,9 @@ class TestFailure:
                 f"stage: {self.stage}",
             ],
         )
+
+
+TestFailure.__test__ = False  # ty: ignore[missing-attribute]  # req: REQ-GREENBASE-005
 
 
 class TestResultParser:

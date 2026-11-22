@@ -422,6 +422,9 @@ class TestManagerProtocol(ServiceProtocol, t.Protocol):
     def get_coverage(self) -> dict[str, t.Any]: ...
 
 
+TestManagerProtocol.__test__ = False  # ty: ignore[missing-attribute]  # req: REQ-GREENBASE-005
+
+
 @t.runtime_checkable
 class BoundedStatusOperationsProtocol(ServiceProtocol, t.Protocol):
     async def execute_bounded_operation(
