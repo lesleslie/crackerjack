@@ -1,5 +1,6 @@
 """Tests for decorators utilities module."""
 
+import asyncio
 import inspect
 import types
 import typing as t
