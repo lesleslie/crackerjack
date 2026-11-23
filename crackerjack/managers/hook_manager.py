@@ -408,19 +408,31 @@ class HookManagerImpl:
         if self.orchestration_enabled:
             import asyncio
 
+            # The probe decides WHICH path to take: no loop in this thread
+            # means the ordinary ``asyncio.run`` path; a running loop means
+            # the work has to go to a private thread, because ``asyncio.run``
+            # refuses to start a second loop in the same thread.
+            #
+            # The ``except`` covers the probe ALONE. Wrapping the whole
+            # branch in it would also catch a RuntimeError raised by the
+            # orchestrated run itself, and the fallback would then call
+            # ``asyncio.run`` in a thread that already runs a loop -- which
+            # raises "asyncio.run() cannot be called from a running event
+            # loop", masking the original error and orphaning a second
+            # coroutine.
             try:
                 asyncio.get_running_loop()
-
-                import concurrent.futures
-
-                with concurrent.futures.ThreadPoolExecutor() as executor:
-                    future = executor.submit(
-                        asyncio.run,
-                        self._run_fast_hooks_orchestrated(),
-                    )
-                    return t.cast("list[HookResult]", future.result())
             except RuntimeError:
                 return asyncio.run(self._run_fast_hooks_orchestrated())
+
+            import concurrent.futures
+
+            with concurrent.futures.ThreadPoolExecutor() as executor:
+                future = executor.submit(
+                    asyncio.run,
+                    self._run_fast_hooks_orchestrated(),
+                )
+                return t.cast("list[HookResult]", future.result())
 
         strategy = self.config_loader.load_strategy("fast")
         strategy = self._filter_strategy_for_tool(strategy, self._active_tool)
@@ -442,19 +454,31 @@ class HookManagerImpl:
         if self.orchestration_enabled:
             import asyncio
 
+            # The probe decides WHICH path to take: no loop in this thread
+            # means the ordinary ``asyncio.run`` path; a running loop means
+            # the work has to go to a private thread, because ``asyncio.run``
+            # refuses to start a second loop in the same thread.
+            #
+            # The ``except`` covers the probe ALONE. Wrapping the whole
+            # branch in it would also catch a RuntimeError raised by the
+            # orchestrated run itself, and the fallback would then call
+            # ``asyncio.run`` in a thread that already runs a loop -- which
+            # raises "asyncio.run() cannot be called from a running event
+            # loop", masking the original error and orphaning a second
+            # coroutine.
             try:
                 asyncio.get_running_loop()
-
-                import concurrent.futures
-
-                with concurrent.futures.ThreadPoolExecutor() as executor:
-                    future = executor.submit(
-                        asyncio.run,
-                        self._run_comprehensive_hooks_orchestrated(),
-                    )
-                    return t.cast("list[HookResult]", future.result())
             except RuntimeError:
                 return asyncio.run(self._run_comprehensive_hooks_orchestrated())
+
+            import concurrent.futures
+
+            with concurrent.futures.ThreadPoolExecutor() as executor:
+                future = executor.submit(
+                    asyncio.run,
+                    self._run_comprehensive_hooks_orchestrated(),
+                )
+                return t.cast("list[HookResult]", future.result())
 
         strategy = self.config_loader.load_strategy("comprehensive")
         strategy = self._filter_strategy_for_tool(strategy, self._active_tool)
@@ -490,16 +514,19 @@ class HookManagerImpl:
         if self.orchestration_enabled and enable_parallelism:
             import asyncio
 
+            # The probe decides WHICH path to take, and the ``except``
+            # covers the probe ALONE -- see the note in
+            # ``run_fast_hooks``.
             try:
                 asyncio.get_running_loop()
-
-                import concurrent.futures
-
-                with concurrent.futures.ThreadPoolExecutor() as executor:
-                    future = executor.submit(asyncio.run, self._run_hooks_parallel())
-                    return t.cast("list[HookResult]", future.result())
             except RuntimeError:
                 return asyncio.run(self._run_hooks_parallel())
+
+            import concurrent.futures
+
+            with concurrent.futures.ThreadPoolExecutor() as executor:
+                future = executor.submit(asyncio.run, self._run_hooks_parallel())
+                return t.cast("list[HookResult]", future.result())
 
         fast_results = self.run_fast_hooks()
         comprehensive_results = self.run_comprehensive_hooks()
