@@ -8,13 +8,11 @@
 
 # Local configuration overlay (per-machine / per-developer; never commit)
 # Patterns mirror mahavishnu/.gitignore §Local Configuration so all Bodai
-# repos ignore the same overlay set. The four files are: developer-local
-# overrides (`local.yaml`), the legacy repo catalog (`repos.yaml`),
-# the orchestrator-managed catalog (`ecosystem.yaml`), and the per-machine
-# fleet registry overlay (`registry_metadata.local.yaml`, sibling of the
-# tracked `registry_metadata.yaml`).
+# repos ignore the same overlay set. The three files are: developer-local
+# overrides (`local.yaml`), the orchestrator-managed catalog (`ecosystem.yaml`),
+# and the per-machine fleet registry overlay (`registry_metadata.local.yaml`,
+# sibling of the tracked `registry_metadata.yaml`).
 settings/local.yaml
-settings/repos.yaml
 settings/ecosystem.yaml
 settings/registry_metadata.local.yaml
 
