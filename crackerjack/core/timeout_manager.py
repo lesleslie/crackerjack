@@ -106,6 +106,29 @@ class TimeoutError(Exception):
         )
 
 
+def _finalize_unstarted_awaitable(awaitable: t.Awaitable[t.Any]) -> None:
+    """Release an awaitable that was built but will not be run.
+
+    ``AsyncTimeoutManager.with_timeout`` takes an already-created
+    awaitable, not a factory. When the circuit breaker is open the call
+    declines to run it -- and an un-awaited coroutine is reported by
+    CPython's collector as "coroutine ... was never awaited", against
+    whichever test happens to be running when the collector gets to it.
+
+    A coroutine is closed; a Future or Task is cancelled. Neither is
+    awaited here -- the point is to release the resource, not to run it.
+
+    # req: REQ-GREENBASE-003
+    """
+    cancel = getattr(awaitable, "cancel", None)
+    if callable(cancel):
+        cancel()
+        return
+    close = getattr(awaitable, "close", None)
+    if callable(close):
+        close()
+
+
 class AsyncTimeoutManager:
     def __init__(self, config: TimeoutConfig | None = None) -> None:
         self.config = config or TimeoutConfig()
@@ -343,6 +366,12 @@ class AsyncTimeoutManager:
     ) -> t.Any:
         if strategy == TimeoutStrategy.CIRCUIT_BREAKER:
             if not self._check_circuit_breaker(operation):
+                # The caller already built the awaitable and handed it
+                # over. Declining to run it here would drop it for the
+                # garbage collector, and CPython reports a coroutine
+                # that was never awaited as a RuntimeWarning. Finalize
+                # it before raising so the caller does not have to.
+                _finalize_unstarted_awaitable(coro)
                 raise TimeoutError(operation, 0.0, 0.0)
 
         timeout_value = timeout or self.get_timeout(operation)

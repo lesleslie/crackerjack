@@ -13,6 +13,27 @@ from crackerjack.managers.hook_manager import HookManagerImpl
 from crackerjack.models.task import HookResult
 
 
+def _fake_asyncio_run(results: list[HookResult]):
+    """Build a stand-in for ``asyncio.run`` that closes what it never ran.
+
+    The hook manager hands ``asyncio.run`` an already-created coroutine.
+    A mocked ``asyncio.run`` never awaits it, so CPython's collector
+    reports the dropped coroutine as "coroutine ... was never awaited".
+    Closing it keeps the warning away without changing what the test
+    asserts.
+
+    # req: REQ-GREENBASE-003
+    """
+
+    def _run(coro, *_args, **_kwargs):
+        close = getattr(coro, "close", None)
+        if callable(close):
+            close()
+        return results
+
+    return _run
+
+
 @pytest.mark.unit
 class TestHookManagerProgressCallbacks:
     """Test progress callback functionality."""
@@ -336,47 +357,47 @@ class TestHookManagerOrchestrationExecution:
     def test_run_fast_hooks_orchestrated(self, manager) -> None:
         """Test running fast hooks with orchestration."""
         # Patch asyncio.run directly in the module
-        with patch.object(asyncio, "run") as mock_run:
-            mock_results = [HookResult(
+        mock_results = [
+            HookResult(
                 id="test",
                 name="test_hook",
                 status="passed",
                 duration=1.0,
-            )]
-            mock_run.return_value = mock_results
-
+            )
+        ]
+        with patch.object(asyncio, "run", side_effect=_fake_asyncio_run(mock_results)):
             results = manager.run_fast_hooks()
 
-            assert len(results) >= 0
+            assert results == mock_results
 
     def test_run_comprehensive_hooks_orchestrated(self, manager) -> None:
         """Test running comprehensive hooks with orchestration."""
-        with patch.object(asyncio, "run") as mock_run:
-            mock_results = [HookResult(
+        mock_results = [
+            HookResult(
                 id="test",
                 name="test_hook",
                 status="passed",
                 duration=1.0,
-            )]
-            mock_run.return_value = mock_results
-
+            )
+        ]
+        with patch.object(asyncio, "run", side_effect=_fake_asyncio_run(mock_results)):
             results = manager.run_comprehensive_hooks()
 
-            assert len(results) >= 0
+            assert results == mock_results
 
     def test_run_hooks_parallel(self, manager) -> None:
         """Test running all hooks in parallel."""
+        mock_results = [
+            HookResult(id="fast", name="fast_hook", status="passed", duration=1.0),
+            HookResult(id="comp", name="comp_hook", status="passed", duration=2.0),
+        ]
         with patch.object(manager, "_orchestration_config", enable_strategy_parallelism=True):
-            with patch.object(asyncio, "run") as mock_run:
-                mock_results = [
-                    HookResult(id="fast", name="fast_hook", status="passed", duration=1.0),
-                    HookResult(id="comp", name="comp_hook", status="passed", duration=2.0),
-                ]
-                mock_run.return_value = mock_results
-
+            with patch.object(
+                asyncio, "run", side_effect=_fake_asyncio_run(mock_results)
+            ):
                 results = manager.run_hooks()
 
-                assert len(results) >= 0
+                assert results == mock_results
 
     def test_run_hooks_sequential(self, manager) -> None:
         """Test running hooks sequentially."""

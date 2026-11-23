@@ -125,12 +125,6 @@ class RuntimeFactsBuilder:
             logger.warning("fastmcp_app_has_no_listable_registry")
             return []
 
-        import asyncio
-
-        try:
-            asyncio.get_running_loop()
-        except RuntimeError:
-            return self._run_async(list_tools)
         return self._run_async(list_tools)
 
     @staticmethod
@@ -143,7 +137,33 @@ class RuntimeFactsBuilder:
         """
         import asyncio
 
-        return list(asyncio.run(coro_factory()))
+        coro = coro_factory()
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            # No loop is running in this thread: the ordinary path.
+            return list(asyncio.run(coro))
+
+        # A loop IS running in this thread. ``asyncio.run`` refuses to
+        # start a second loop in it and raises, and the coroutine it was
+        # handed is dropped on the way out -- CPython's collector then
+        # reports it as "coroutine ... was never awaited". Drive the
+        # coroutine on a private thread that owns a fresh loop instead.
+        #
+        # The caller's context is carried over explicitly: a worker
+        # thread starts with an empty ``contextvars`` context, and the
+        # logging context oneiric binds to a request id lives there.
+        import concurrent.futures
+        import contextvars
+
+        context = contextvars.copy_context()
+
+        def _driver() -> list[Any]:
+            with asyncio.Runner() as runner:
+                return list(runner.run(coro, context=context))
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+            return executor.submit(_driver).result()
 
     def _build_entry(self, tool: Any) -> dict[str, Any]:
         """Translate one FastMCP ``Tool`` into a catalog row.

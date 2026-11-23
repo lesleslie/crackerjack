@@ -2,6 +2,7 @@
 
 import asyncio
 import builtins
+import inspect
 import time
 from unittest.mock import MagicMock, patch
 
@@ -138,10 +139,21 @@ class TestTimeoutManagerEnhanced:
         assert manager.circuit_breakers["test_op"].failure_count == 2
 
         # Third call should be blocked by open circuit
+        declined = failing_operation()
         with pytest.raises(TimeoutError):
             await manager.with_timeout(
-                "test_op", failing_operation(), timeout=1.0, strategy=TimeoutStrategy.CIRCUIT_BREAKER
+                "test_op",
+                declined,
+                timeout=1.0,
+                strategy=TimeoutStrategy.CIRCUIT_BREAKER,
             )
+
+        # The breaker declined to run the awaitable it was handed, so
+        # the manager must release it rather than leave it suspended.
+        # An un-awaited coroutine is reported by CPython's collector as
+        # "coroutine ... was never awaited".
+        # req: REQ-GREENBASE-003
+        assert inspect.getcoroutinestate(declined) == "CORO_CLOSED"
 
     @pytest.mark.asyncio
     async def test_timeout_manager_circuit_breaker_recovery(self) -> None:

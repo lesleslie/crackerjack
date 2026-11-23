@@ -101,6 +101,41 @@ class CrackerjackRuntimeFactsTests(unittest.TestCase):
         self.assertGreater(len(capabilities["by_category"]), 0)
         self.assertIn("crackerjack", capabilities["by_category"])
 
+    def test_crackerjack_runtime_facts_collects_tools_inside_a_running_loop(
+        self,
+    ) -> None:
+        """The async fallback must work when the caller already has a loop.
+
+        ``asyncio.run`` refuses to start a second event loop in a thread
+        that already runs one, and it drops the coroutine it was handed
+        on the way out -- CPython's collector then reports "coroutine
+        ... was never awaited" against whatever test happens to be
+        running at that moment. The fallback drives the coroutine on a
+        private thread that owns a fresh loop.
+
+        # req: REQ-GREENBASE-003
+        """
+        from crackerjack.core.runtime_facts import RuntimeFactsBuilder
+
+        tool = _make_fake_tool("crackerjack_run", description="Run quality checks")
+
+        class _AsyncToolManager:
+            """A tool manager WITHOUT the sync ``_tools`` dict."""
+
+        class _AsyncApp:
+            def __init__(self) -> None:
+                self._tool_manager = _AsyncToolManager()
+
+            async def list_tools(self) -> list[Any]:
+                return [tool]
+
+        async def _drive() -> list[Any]:
+            return RuntimeFactsBuilder(_AsyncApp()).build_all()["tools"]
+
+        facts = asyncio.run(_drive())
+
+        self.assertEqual([entry["name"] for entry in facts], ["crackerjack_run"])
+
     def test_crackerjack_runtime_facts_handles_empty_registry(self) -> None:
         """``build_all`` returns an empty, well-formed envelope when no tools."""
         from crackerjack.core.runtime_facts import RuntimeFactsBuilder
