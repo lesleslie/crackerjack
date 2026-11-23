@@ -214,8 +214,8 @@ class TestOptionsProtocol:
         mock_options.global_lock_dir = None
         mock_options.strip_code = False
         mock_options.xcode_tests = False
-        mock_options.xcode_project = "app/MdInjectApp/MdInjectApp.xcodeproj"
-        mock_options.xcode_scheme = "MdInjectApp"
+        mock_options.xcode_project = "App.xcodeproj"
+        mock_options.xcode_scheme = "App"
         mock_options.xcode_configuration = "Debug"
         mock_options.xcode_destination = "platform=macOS"
         mock_options.fast_iteration = False
@@ -276,8 +276,8 @@ class TestOptionsProtocol:
             global_lock_dir: str | None = None
             strip_code: bool = False
             xcode_tests: bool = False
-            xcode_project: str = "app/MdInjectApp/MdInjectApp.xcodeproj"
-            xcode_scheme: str = "MdInjectApp"
+            xcode_project: str = "App.xcodeproj"
+            xcode_scheme: str = "App"
             xcode_configuration: str = "Debug"
             xcode_destination: str = "platform=macOS"
             fast_iteration: bool = False

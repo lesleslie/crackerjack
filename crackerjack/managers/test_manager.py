@@ -681,7 +681,7 @@ class TestManager:
         cmd = self.command_builder.build_xcode_command(options)
         self.console.print(
             "[cyan]🧪[/cyan] Running Xcode tests "
-            f"({getattr(options, 'xcode_scheme', 'MdInjectApp')})",
+            f"({getattr(options, 'xcode_scheme', 'App')})",
         )
         result = self.executor.execute_with_progress(cmd, self._get_timeout(options))
         if result.returncode == 0:

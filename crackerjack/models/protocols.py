@@ -182,10 +182,10 @@ class OptionsProtocol(t.Protocol):
     xcode_tests: bool
     """Run Xcode tests."""
 
-    xcode_project: str = "app/MdInjectApp/MdInjectApp.xcodeproj"
+    xcode_project: str = "App.xcodeproj"
     """Xcode project path."""
 
-    xcode_scheme: str = "MdInjectApp"
+    xcode_scheme: str = "App"
     """Xcode scheme name."""
 
     xcode_configuration: str = "Debug"

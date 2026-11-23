@@ -856,8 +856,8 @@ class PublishManagerImpl:
             # Surface the actual publish target so operator eyeballs can
             # sanity-check it BEFORE the build runs. A stale
             # `publishing.publish_url` in settings/local.yaml is how
-            # mdincident 2026-09-19 (mdinject 0.2.0) leaked a private
-            # package to public PyPI — the header used to say "PyPI"
+            # incident 2026-09-19 leaked a private package to public
+            # PyPI — the header used to say "PyPI"
             # unconditionally, so the wrong URL was easy to miss.
             if self.publish_url:
                 self.console.print(

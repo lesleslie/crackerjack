@@ -77,9 +77,9 @@ class OptionsAdapter:
                 xcode_project=getattr(
                     options,
                     "xcode_project",
-                    "app/MdInjectApp/MdInjectApp.xcodeproj",
+                    "App.xcodeproj",
                 ),
-                xcode_scheme=getattr(options, "xcode_scheme", "MdInjectApp"),
+                xcode_scheme=getattr(options, "xcode_scheme", "App"),
                 xcode_configuration=getattr(options, "xcode_configuration", "Debug"),
                 xcode_destination=getattr(
                     options, "xcode_destination", "platform=macOS"

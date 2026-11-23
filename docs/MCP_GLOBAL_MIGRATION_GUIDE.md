@@ -132,7 +132,7 @@ This file now contains all 19 unique servers discovered across your 14 active pr
 - ✅ Consolidated duplicate definitions (same server defined in multiple projects)
 - ✅ Added descriptions for each server (usage frequency notes)
 - ✅ Standardized format (command/args ordering)
-- ✅ Removed project-specific quirks (e.g., peekaboo env vars in splashstand)
+- ✅ Removed project-specific quirks (e.g., project-local env vars)
 
 ### Step 2: Disable Auto-Start Script
 

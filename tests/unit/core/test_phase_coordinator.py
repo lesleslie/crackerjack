@@ -51,7 +51,7 @@ class TestPhaseCoordinatorInitialization:
         """Regression: PhaseCoordinator must thread ``settings.publishing.publish_url``
         to ``PublishManagerImpl`` at construction time.
 
-        Background: mdinject 0.2.0 was published to public PyPI (2026-09-19)
+        Background: a private package was published to public PyPI (2026-09-19)
         because ``PhaseCoordinator.__init__`` constructed ``PublishManagerImpl``
         with only ``console`` and ``pkg_path`` — ``publish_url`` was always
         ``None`` regardless of what the settings YAML, ecosystem synthesis,
@@ -138,7 +138,7 @@ class TestPhaseCoordinatorInitialization:
         ) as probe:
             coordinator = PhaseCoordinator(
                 console=MagicMock(),
-                pkg_path=Path("/Users/les/Projects/mdinject"),
+                pkg_path=Path("/Users/les/Projects/example-project"),
                 session=MagicMock(),
                 settings=settings,
             )
@@ -148,7 +148,7 @@ class TestPhaseCoordinatorInitialization:
         # match it against its ecosystem registry. The call passes
         # the path via the ``repo_path`` kwarg.
         called_path = probe.call_args.kwargs["repo_path"]
-        assert str(Path("/Users/les/Projects/mdinject").resolve()) in str(
+        assert str(Path("/Users/les/Projects/example-project").resolve()) in str(
             called_path,
         )
         assert coordinator.publish_manager.publish_url == gitlab_url

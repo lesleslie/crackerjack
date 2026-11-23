@@ -1052,16 +1052,16 @@ class TestParseTyRatchetIssues:
         panel. Without this fallback the panel would show ``issues=0``
         and the user would have to re-run ``ty check`` manually.
 
-        Reproduces the mdinject 2026-09-19 crackerjack noise (license
+        Reproduces the 2026-09-19 crackerjack noise (license
         service orphan ty: ignore + asyncio.iscoroutinefunction
         deprecations across orchestrator.py).
         """
         output = (
-            "mdinject/services/license_service.py:387\n"
+            "example-project/services/license_service.py:387\n"
             "  warning[unused-ignore-comment]: Unused `ty: ignore` directive\n"
-            "mdinject/services/orchestrator.py:209\n"
+            "example-project/services/orchestrator.py:209\n"
             "  warning[deprecated]: `asyncio.iscoroutinefunction` is deprecated\n"
-            "mdinject/services/orchestrator.py:251\n"
+            "example-project/services/orchestrator.py:251\n"
             "  warning[deprecated]: `asyncio.iscoroutinefunction` is deprecated\n"
         )
         issues = executor._parse_ty_ratchet_issues(output)
@@ -1208,15 +1208,15 @@ class TestTyActualCountExtraction:
         count, not 0. Counts ``error[..]`` AND ``warning[..]`` lines —
         both represent a real ty finding the user needs to see.
 
-        Reproduces the mdinject 2026-09-19 crackerjack noise (3 warnings:
+        Reproduces the 2026-09-19 crackerjack noise (3 warnings:
         orphan ty: ignore + 2x asyncio.iscoroutinefunction deprecations).
         """
         output = (
-            "mdinject/services/license_service.py:387\n"
+            "example-project/services/license_service.py:387\n"
             "  warning[unused-ignore-comment]: Unused `ty: ignore` directive\n"
-            "mdinject/services/orchestrator.py:209\n"
+            "example-project/services/orchestrator.py:209\n"
             "  warning[deprecated]: `asyncio.iscoroutinefunction` is deprecated\n"
-            "mdinject/services/orchestrator.py:251\n"
+            "example-project/services/orchestrator.py:251\n"
             "  warning[deprecated]: `asyncio.iscoroutinefunction` is deprecated\n"
         )
         assert executor._ty_actual_count(output) == 3, (
@@ -1237,11 +1237,11 @@ class TestTyActualCountExtraction:
             "ty ratchet [split] prod: FAIL (7/50)\n"
             "ty ratchet [split] test: FAIL (3/30)\n"
             # 5 diagnostic lines that would over-count if double-tallied.
-            "mdinject/a.py:1\n"
+            "example-project/a.py:1\n"
             "  error[E001] x\n"
-            "mdinject/b.py:2\n"
+            "example-project/b.py:2\n"
             "  error[E002] y\n"
-            "mdinject/c.py:3\n"
+            "example-project/c.py:3\n"
         )
         assert executor._ty_actual_count(output) == 7, (
             f"PROD-only from ratchet summary wins (7); diagnostic lines "

@@ -118,13 +118,13 @@ class TestCommandBuilder:
             getattr(
                 self.settings.testing,
                 "xcode_project",
-                "app/MdInjectApp/MdInjectApp.xcodeproj",
+                "App.xcodeproj",
             ),
         )
         scheme = getattr(
             options,
             "xcode_scheme",
-            getattr(self.settings.testing, "xcode_scheme", "MdInjectApp"),
+            getattr(self.settings.testing, "xcode_scheme", "App"),
         )
         configuration = getattr(
             options,

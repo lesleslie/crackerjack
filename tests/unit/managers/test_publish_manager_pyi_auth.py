@@ -453,7 +453,7 @@ class TestExecutePublishToCustomRegistry:
         ``--publish-url`` publish must NOT pass the PyPI ``pypi-...``
         token through to GitLab — it must use the registry-side env var.
 
-        This pins the regression that bit mdinject 2026-09-20 (the
+        This pins the regression that bit a private publish on 2026-09-20 (the
         pre-fix code sent ``pypi-...`` tokens to gitlab.com and got 401).
         """
         (tmp_path / "pyproject.toml").write_text(

@@ -54,8 +54,9 @@ def test_lifecycle_publish_threads_publish_url_from_settings(tmp_path: Path) -> 
     """Regression: PythonLifecycle._publish_pypi must thread
     ``settings.publishing.publish_url`` to ``PublishManagerImpl``.
 
-    Same mdincident class as the PhaseCoordinator regression (2026-09-19
-    mdinject 0.2.0 ended up on public PyPI). Without this, the lifecycle
+    Same incident class as the PhaseCoordinator regression (2026-09-19,
+    when a private package ended up on public PyPI). Without this, the
+    lifecycle
     adapter instantiated ``PublishManagerImpl(pkg_path=...)`` with no
     ``publish_url``, falling through to the default ``uv publish`` branch
     and hitting public PyPI.

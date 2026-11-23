@@ -55,8 +55,8 @@ class TestSettings(OneiricMCPConfig):
     memory_per_worker_gb: float = 2.0
     coverage: bool = False
     xcode_tests: bool = False
-    xcode_project: str = "app/MdInjectApp/MdInjectApp.xcodeproj"
-    xcode_scheme: str = "MdInjectApp"
+    xcode_project: str = "App.xcodeproj"
+    xcode_scheme: str = "App"
     xcode_configuration: str = "Debug"
     xcode_destination: str = "platform=macOS"
     xdist_dist_mode: t.Literal["loadfile", "each", "loadscope", "no"] = "loadfile"

@@ -672,7 +672,7 @@ class TestPublishManagerPublishPackage:
         from rich.console import Console as RichConsole
 
         publish_manager.publish_url = (
-            "https://gitlab.com/api/v4/projects/77841268/packages/pypi"
+            "https://gitlab.com/api/v4/projects/12345/packages/pypi"
         )
         with (
             patch.object(
@@ -683,12 +683,16 @@ class TestPublishManagerPublishPackage:
             patch.object(
                 publish_manager,
                 "_get_package_name",
-                return_value="mdinject",
+                return_value="example-project",
             ),
         ):
             buffer = StringIO()
+            # The width is pinned so the URL renders on one line. The
+            # subject of this test is the URL's content, not Rich's
+            # word wrap, and a URL that crosses the default column
+            # boundary would otherwise be split mid-string.
             publish_manager.console = RichConsole(
-                file=buffer, force_terminal=False,
+                file=buffer, force_terminal=False, width=200,
             )
             publish_manager._display_package_url()
         output = buffer.getvalue()
@@ -697,8 +701,8 @@ class TestPublishManagerPublishPackage:
             f"got: {output!r}"
         )
         assert (
-            "https://gitlab.com/api/v4/projects/77841268/packages/pypi/"
-            "simple/mdinject/0.2.0/"
+            "https://gitlab.com/api/v4/projects/12345/packages/pypi/"
+            "simple/example-project/0.2.0/"
         ) in output
 
     def test_display_package_url_for_default_pypi(self, publish_manager) -> None:
@@ -718,16 +722,20 @@ class TestPublishManagerPublishPackage:
             patch.object(
                 publish_manager,
                 "_get_package_name",
-                return_value="mdinject",
+                return_value="example-project",
             ),
         ):
             buffer = StringIO()
+            # The width is pinned so the URL renders on one line. The
+            # subject of this test is the URL's content, not Rich's
+            # word wrap, and a URL that crosses the default column
+            # boundary would otherwise be split mid-string.
             publish_manager.console = RichConsole(
-                file=buffer, force_terminal=False,
+                file=buffer, force_terminal=False, width=200,
             )
             publish_manager._display_package_url()
         output = buffer.getvalue()
-        assert "https://pypi.org/project/mdinject/1.0.0/" in output
+        assert "https://pypi.org/project/example-project/1.0.0/" in output
 
 
 class TestPublishManagerUtilities:

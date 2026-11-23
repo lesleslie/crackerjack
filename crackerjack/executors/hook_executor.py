@@ -1122,7 +1122,7 @@ class HookExecutor:
                 continue
             # Outside ratchet mode: count bare diagnostic lines so the
             # Fast Hook Results panel shows the real count for
-            # non-ratchet repos (the mdinject 2026-09-19 case).
+            # non-ratchet repos (the 2026-09-19 case).
             if not ratchet_mode and self._TY_DIAGNOSTIC_RE.match(line):
                 prod_count += 1
         return prod_count

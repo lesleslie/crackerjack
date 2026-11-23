@@ -149,8 +149,8 @@ class Options(BaseModel):
     incremental_tests: bool = True
     fast_hooks_incremental: bool = True
     xcode_tests: bool = False
-    xcode_project: str = "app/MdInjectApp/MdInjectApp.xcodeproj"
-    xcode_scheme: str = "MdInjectApp"
+    xcode_project: str = "App.xcodeproj"
+    xcode_scheme: str = "App"
     xcode_configuration: str = "Debug"
     xcode_destination: str = "platform=macOS"
     select_provider: bool = False
@@ -647,12 +647,12 @@ CLI_OPTIONS = {
         help="Run Xcode tests (can be standalone or combined with pytest).",
     ),
     "xcode_project": typer.Option(
-        "app/MdInjectApp/MdInjectApp.xcodeproj",
+        "App.xcodeproj",
         "--xcode-project",
         help="Path to the Xcode project for tests.",
     ),
     "xcode_scheme": typer.Option(
-        "MdInjectApp",
+        "App",
         "--xcode-scheme",
         help="Xcode scheme to test.",
     ),
@@ -1067,8 +1067,8 @@ def create_options(
     run_tests: bool = False,
     incremental_tests: bool = True,
     xcode_tests: bool = False,
-    xcode_project: str = "app/MdInjectApp/MdInjectApp.xcodeproj",
-    xcode_scheme: str = "MdInjectApp",
+    xcode_project: str = "App.xcodeproj",
+    xcode_scheme: str = "App",
     xcode_configuration: str = "Debug",
     xcode_destination: str = "platform=macOS",
     dry_run: bool = False,

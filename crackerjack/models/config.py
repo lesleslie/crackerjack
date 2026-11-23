@@ -91,8 +91,8 @@ class TestConfig:
     test_workers: int = 0
     test_timeout: int = 0
     xcode_tests: bool = False
-    xcode_project: str = "app/MdInjectApp/MdInjectApp.xcodeproj"
-    xcode_scheme: str = "MdInjectApp"
+    xcode_project: str = "App.xcodeproj"
+    xcode_scheme: str = "App"
     xcode_configuration: str = "Debug"
     xcode_destination: str = "platform=macOS"
 
@@ -137,9 +137,9 @@ class TestConfig:
             xcode_project=getattr(
                 settings,
                 "xcode_project",
-                "app/MdInjectApp/MdInjectApp.xcodeproj",
+                "App.xcodeproj",
             ),
-            xcode_scheme=getattr(settings, "xcode_scheme", "MdInjectApp"),
+            xcode_scheme=getattr(settings, "xcode_scheme", "App"),
             xcode_configuration=getattr(settings, "xcode_configuration", "Debug"),
             xcode_destination=getattr(settings, "xcode_destination", "platform=macOS"),
         )

@@ -215,7 +215,7 @@ class TestProbePublishUrl:
     """
 
     def test_returns_url_on_success(self) -> None:
-        url = "https://gitlab.com/api/v4/projects/77841268/packages/pypi"
+        url = "https://gitlab.com/api/v4/projects/12345/packages/pypi"
         call_response = _fake_response(
             json_payload={
                 "jsonrpc": "2.0",
@@ -231,7 +231,7 @@ class TestProbePublishUrl:
             "crackerjack.services.mahavishnu_discovery._post_mcp",
             side_effect=_handshake_responses(call_response),
         ) as spy:
-            result = probe_publish_url("/Users/les/Projects/mdinject")
+            result = probe_publish_url("/Users/les/Projects/example-project")
 
         assert result == url
         # All 3 calls hit the same endpoint.
@@ -256,7 +256,7 @@ class TestProbePublishUrl:
             "crackerjack.services.mahavishnu_discovery._post_mcp",
             side_effect=_handshake_responses(call_response),
         ) as spy:
-            probe_publish_url("/Users/les/Projects/mdinject")
+            probe_publish_url("/Users/les/Projects/example-project")
 
         # 3 calls in order: initialize, notifications/initialized, tools/call.
         assert len(spy.call_args_list) == 3
@@ -264,7 +264,7 @@ class TestProbePublishUrl:
         assert body["jsonrpc"] == "2.0"
         assert body["method"] == "tools/call"
         assert body["params"]["name"] == PROBE_TOOL_NAME
-        assert body["params"]["arguments"]["repo_path"] == "/Users/les/Projects/mdinject"
+        assert body["params"]["arguments"]["repo_path"] == "/Users/les/Projects/example-project"
 
     def test_session_id_echoed_on_subsequent_calls(self) -> None:
         """After initialize, ``mcp-session-id`` must appear on the
@@ -282,7 +282,7 @@ class TestProbePublishUrl:
             "crackerjack.services.mahavishnu_discovery._http_post",
             side_effect=_handshake_responses(call_response, session_id="abc123"),
         ) as spy:
-            probe_publish_url("/Users/les/Projects/mdinject")
+            probe_publish_url("/Users/les/Projects/example-project")
 
         # Call 1 (initialize): no session header yet.
         assert "mcp-session-id" not in (spy.call_args_list[0].kwargs.get("headers") or {})
@@ -307,7 +307,7 @@ class TestProbePublishUrl:
             "crackerjack.services.mahavishnu_discovery._http_post",
             side_effect=_handshake_responses(call_response),
         ) as spy:
-            probe_publish_url("/Users/les/Projects/mdinject")
+            probe_publish_url("/Users/les/Projects/example-project")
 
         # Every call uses the configured timeout.
         for call in spy.call_args_list:
@@ -331,7 +331,7 @@ class TestProbePublishUrl:
             "crackerjack.services.mahavishnu_discovery._http_post",
             side_effect=_handshake_responses(call_response),
         ) as spy:
-            probe_publish_url("/Users/les/Projects/mdinject")
+            probe_publish_url("/Users/les/Projects/example-project")
 
         for call in spy.call_args_list:
             accept = call.kwargs["headers"]["Accept"]
@@ -355,7 +355,7 @@ class TestProbePublishUrl:
             "crackerjack.services.mahavishnu_discovery._post_mcp",
             side_effect=[init_response, _fake_response(), call_response],
         ):
-            assert probe_publish_url("/Users/les/Projects/mdinject") is None
+            assert probe_publish_url("/Users/les/Projects/example-project") is None
 
     def test_initialize_404_returns_none(self) -> None:
         response = _fake_response(status_code=404, text="not found")
@@ -364,7 +364,7 @@ class TestProbePublishUrl:
             "crackerjack.services.mahavishnu_discovery._post_mcp",
             return_value=response,
         ):
-            assert probe_publish_url("/Users/les/Projects/mdinject") is None
+            assert probe_publish_url("/Users/les/Projects/example-project") is None
 
     def test_tools_call_500_returns_none(self) -> None:
         init_response = _fake_response(
@@ -378,7 +378,7 @@ class TestProbePublishUrl:
             "crackerjack.services.mahavishnu_discovery._post_mcp",
             side_effect=[init_response, notif_response, call_response],
         ):
-            assert probe_publish_url("/Users/les/Projects/mdinject") is None
+            assert probe_publish_url("/Users/les/Projects/example-project") is None
 
     def test_empty_url_string_returns_none(self) -> None:
         """Mahavishnu can legitimately return empty string for 'no URL'."""
@@ -392,7 +392,7 @@ class TestProbePublishUrl:
             "crackerjack.services.mahavishnu_discovery._post_mcp",
             side_effect=_handshake_responses(call_response),
         ):
-            assert probe_publish_url("/Users/les/Projects/mdinject") is None
+            assert probe_publish_url("/Users/les/Projects/example-project") is None
 
     def test_malformed_json_returns_none(self) -> None:
         """Soft fallback on non-JSON body — must not raise."""
@@ -402,13 +402,13 @@ class TestProbePublishUrl:
             "crackerjack.services.mahavishnu_discovery._post_mcp",
             side_effect=_handshake_responses(call_response),
         ):
-            assert probe_publish_url("/Users/les/Projects/mdinject") is None
+            assert probe_publish_url("/Users/les/Projects/example-project") is None
 
     def test_sse_wrapped_response_is_parsed(self) -> None:
         """FastMCP returns SSE-formatted bodies even when JSON is accepted.
         The probe must extract the ``data:`` line and parse that as JSON.
         """
-        url = "https://gitlab.com/api/v4/projects/77841268/packages/pypi"
+        url = "https://gitlab.com/api/v4/projects/12345/packages/pypi"
         sse_body = (
             "event: message\n"
             f"data: {{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{{\"content\":[{{\"type\":\"text\",\"text\":\"{url}\"}}],\"isError\":false}}}}\n"
@@ -420,7 +420,7 @@ class TestProbePublishUrl:
             "crackerjack.services.mahavishnu_discovery._post_mcp",
             side_effect=_handshake_responses(call_response),
         ):
-            assert probe_publish_url("/Users/les/Projects/mdinject") == url
+            assert probe_publish_url("/Users/les/Projects/example-project") == url
 
     def test_is_error_in_result_returns_none(self) -> None:
         """MCP error responses carry ``isError: true`` INSIDE ``result``."""
@@ -437,7 +437,7 @@ class TestProbePublishUrl:
             "crackerjack.services.mahavishnu_discovery._post_mcp",
             side_effect=_handshake_responses(call_response),
         ):
-            assert probe_publish_url("/Users/les/Projects/mdinject") is None
+            assert probe_publish_url("/Users/les/Projects/example-project") is None
 
     def test_connection_refused_returns_none(self) -> None:
         """Soft fallback: Mahavishnu down → ``None`` (caller falls through to PyPI)."""
@@ -449,7 +449,7 @@ class TestProbePublishUrl:
             "crackerjack.services.mahavishnu_discovery._post_mcp",
             side_effect=_raise,
         ):
-            assert probe_publish_url("/Users/les/Projects/mdinject") is None
+            assert probe_publish_url("/Users/les/Projects/example-project") is None
 
     def test_timeout_returns_none(self) -> None:
         def _raise(*_args, **_kwargs):
@@ -459,7 +459,7 @@ class TestProbePublishUrl:
             "crackerjack.services.mahavishnu_discovery._post_mcp",
             side_effect=_raise,
         ):
-            assert probe_publish_url("/Users/les/Projects/mdinject") is None
+            assert probe_publish_url("/Users/les/Projects/example-project") is None
 
 
 class TestEndpointUrlDiscovery:
@@ -477,7 +477,7 @@ class TestEndpointUrlDiscovery:
             "crackerjack.services.mahavishnu_discovery._post_mcp",
             side_effect=_handshake_responses(call_response),
         ) as spy:
-            probe_publish_url("/Users/les/Projects/mdinject")
+            probe_publish_url("/Users/les/Projects/example-project")
 
         # All 3 calls use the override endpoint.
         for call in spy.call_args_list:
@@ -497,7 +497,7 @@ class TestEndpointUrlDiscovery:
             "crackerjack.services.mahavishnu_discovery._post_mcp",
             side_effect=_handshake_responses(call_response),
         ) as spy:
-            probe_publish_url("/Users/les/Projects/mdinject")
+            probe_publish_url("/Users/les/Projects/example-project")
 
         # Already has /mcp — no double-append.
         for call in spy.call_args_list:

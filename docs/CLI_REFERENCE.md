@@ -633,17 +633,17 @@ per-repo `publish:` block on each entry flow to that repo's crackerjack
 invocation without per-repo config duplication.
 
 ```bash
-export BODAI_ECOSYSTEM_CONFIG=/Users/les/Projects/mahavishnu/settings/ecosystem.yaml
-cd /Users/les/Projects/mdinject && crackerjack -p minor
-# → publishes to mdinject's `publish.url` from ecosystem.yaml
+export BODAI_ECOSYSTEM_CONFIG=~/Projects/mahavishnu/settings/ecosystem.yaml
+cd /Users/les/Projects/example-project && crackerjack -p minor
+# → publishes to the repo's `publish.url` from ecosystem.yaml
 ```
 
 The relevant ecosystem.yaml shape:
 
 ```yaml
 repos:
-  - name: mdinject
-    path: /Users/les/Projects/mdinject
+  - name: example-project
+    path: /Users/les/Projects/example-project
     publish:
       url: https://gitlab.com/api/v4/projects/<id>/packages/pypi/upload
       token_env: CI_JOB_TOKEN   # optional; documentation only
