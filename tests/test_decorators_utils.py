@@ -1,6 +1,6 @@
 """Tests for decorators utilities module."""
 
-import asyncio
+import inspect
 import types
 import typing as t
 from unittest.mock import Mock
@@ -232,7 +232,7 @@ class TestDecoratorUtils:
             return "async result"
 
         result = decorated(async_func)
-        assert asyncio.iscoroutinefunction(result)
+        assert inspect.iscoroutinefunction(result)
 
     def test_get_function_context_builtin(self) -> None:
         """Test get_function_context with built-in function."""

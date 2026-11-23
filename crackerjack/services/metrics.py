@@ -6,6 +6,16 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
+from crackerjack.utils.sqlite_adapters import register_default_adapters
+
+# This service writes ``datetime`` objects straight into sqlite, which
+# used sqlite3's default datetime adapter -- deprecated in Python 3.12
+# and scheduled for removal, so it warned on every write. Registering
+# the fleet's own adapters removes the warning at the source instead of
+# filtering it, and keeps the stored representation identical to the
+# default's. The registration is process-global and idempotent.
+register_default_adapters()
+
 
 class MetricsCollector:
     def __init__(self, db_path: Path | None = None) -> None:

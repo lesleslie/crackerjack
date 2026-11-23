@@ -41,8 +41,13 @@ class Issue:
 class BaseCrackerjackFeatureTest:
     """Base test class with common utilities and fixtures for new features."""
 
+    # ``@staticmethod`` below ``@pytest.fixture`` (pytest's order): a
+    # session-scoped fixture defined as an instance method is deprecated
+    # (PytestRemovedIn10Warning), because pytest binds it once per scope
+    # and there is no instance to bind it to.
     @pytest.fixture(scope="session")
-    def test_project_structure(self, tmp_path_factory):
+    @staticmethod
+    def test_project_structure(tmp_path_factory):
         """Create a complete test project structure for comprehensive testing."""
         project_root = tmp_path_factory.mktemp("crackerjack_test_project")
 

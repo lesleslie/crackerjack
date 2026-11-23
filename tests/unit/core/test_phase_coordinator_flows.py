@@ -2088,8 +2088,12 @@ class TestNoGitPollution:
     commits in the test window with a "bump version to 1.2.4" message.
     """
 
+    # ``@staticmethod`` below ``@pytest.fixture`` (pytest's order): a
+    # class-scoped fixture defined as an instance method is deprecated
+    # (PytestRemovedIn10Warning).
     @pytest.fixture(scope="class")
-    def head_before(self) -> str:
+    @staticmethod
+    def head_before() -> str:
         """Snapshot HEAD before this test class runs."""
         return _get_git_head()
 

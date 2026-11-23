@@ -170,7 +170,10 @@ class GlobalLockConfig:
 
         if overrides is not None:
             custom = base_settings.model_copy()
-            for field in custom.model_fields:
+            # ``model_fields`` is deprecated on an instance since Pydantic
+            # 2.11 -- it belongs to the class. ``model_copy()`` returns the
+            # same class, so the class's fields are the ones being copied.
+            for field in type(custom).model_fields:
                 if hasattr(overrides, field):
                     setattr(custom, field, getattr(overrides, field))
             return cls(custom)

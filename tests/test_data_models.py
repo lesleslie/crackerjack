@@ -1,6 +1,6 @@
 """Tests for data models module."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from unittest.mock import Mock
 
 import pytest
@@ -162,7 +162,7 @@ class TestProjectHealthRecord:
         record = ProjectHealthRecord(
             project_name="test_project",
             health_score=85,
-            last_updated=datetime.utcnow(),
+            last_updated=datetime.now(UTC),
             issue_count=15,
             warning_count=8,
             error_count=3,

@@ -544,14 +544,14 @@ class TestRetryWrappers:
             raise ValueError("x")
 
         # wrapper returned is the sync_wrapper (no async)
-        assert not asyncio.iscoroutinefunction(boom)
+        assert not inspect.iscoroutinefunction(boom)
 
     async def test_async_wrapper_factory(self) -> None:
         @retry(max_attempts=2, backoff=0.0)
         async def boom() -> None:
             raise ValueError("x")
 
-        assert asyncio.iscoroutinefunction(boom)
+        assert inspect.iscoroutinefunction(boom)
 
     def test_create_async_retry_wrapper_succeeds_after_retry(self) -> None:
         attempts = {"n": 0}
@@ -563,7 +563,7 @@ class TestRetryWrappers:
             return "ok"
 
         wrapped = _create_async_retry_wrapper(flaky, 3, (ValueError,), 0.0)
-        assert asyncio.iscoroutinefunction(wrapped)
+        assert inspect.iscoroutinefunction(wrapped)
 
         async def run() -> str:
             return await wrapped()
@@ -855,7 +855,7 @@ class TestValidateArgs:
             pass
 
         wrapped = _create_async_validation_wrapper(f, sig, validator)
-        assert asyncio.iscoroutinefunction(wrapped)
+        assert inspect.iscoroutinefunction(wrapped)
         assert await wrapped(5) == 5
 
 
@@ -1014,7 +1014,7 @@ class TestGracefulDegradation:
         wrapped = _create_async_degradation_wrapper(
             f, "fb", warn=False, console=MagicMock(spec=Console),
         )
-        assert asyncio.iscoroutinefunction(wrapped)
+        assert inspect.iscoroutinefunction(wrapped)
         assert await wrapped() == "ok"
 
         async def boom() -> None:
