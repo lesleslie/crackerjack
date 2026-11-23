@@ -5,7 +5,7 @@ error propagation, and progress callback integration.
 """
 
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -805,18 +805,23 @@ class TestEdgeCases:
         self, mock_console: MagicMock, tmp_path: Path
     ) -> None:
         """Test that sync wrapper properly handles async exceptions."""
-        # Mock asyncio.run to raise an exception
-        with patch("asyncio.run", side_effect=RuntimeError("Async error")):
-            manager = AsyncHookManager(
-                console=mock_console,
-                pkg_path=tmp_path,
-                async_executor=MagicMock(),
-                config_loader=MagicMock(),
-            )
+        mock_executor = MagicMock()
+        mock_executor.execute_strategy = AsyncMock(
+            side_effect=RuntimeError("Async error")
+        )
 
-            # Should propagate the exception
-            with pytest.raises(RuntimeError, match="Async error"):
-                manager.run_fast_hooks()
+        manager = AsyncHookManager(
+            console=mock_console,
+            pkg_path=tmp_path,
+            async_executor=mock_executor,
+            config_loader=MagicMock(),
+        )
+
+        # Should propagate the exception
+        with pytest.raises(RuntimeError, match="Async error"):
+            manager.run_fast_hooks()
+
+        mock_executor.execute_strategy.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_handles_empty_hook_list(

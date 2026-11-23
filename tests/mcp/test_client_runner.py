@@ -311,11 +311,15 @@ class TestMain:
                 client_runner.asyncio,
                 "run",
                 side_effect=KeyboardInterrupt,
-            ),
+            ) as run_mock,
             patch.object(client_runner.sys, "exit") as exit_mock,
             patch.object(client_runner, "Console") as console_cls,
         ):
             main()
+            # ``main()`` builds the coroutine before handing it to the mocked
+            # ``asyncio.run``; this mock raises instead of awaiting it, so the
+            # coroutine is orphaned. Close it like the sibling tests do.
+            run_mock.call_args.args[0].close()
         exit_mock.assert_called_once_with(1)
         printed = " ".join(
             str(call) for call in console_cls.return_value.print.call_args_list

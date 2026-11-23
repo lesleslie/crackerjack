@@ -30,7 +30,12 @@ class ResourceManager:
     def register_resource(self, resource: ResourceProtocol) -> None:
         with self._lock:
             if self._closed:
-                asyncio.create_task(resource.cleanup())
+                coro = resource.cleanup()
+                try:
+                    asyncio.create_task(coro)
+                except RuntimeError:
+                    coro.close()
+                    raise
                 return
             self._resources.append(resource)
 
@@ -103,9 +108,8 @@ class ManagedResource(ABC):
     def __del__(self) -> None:
         if not self._closed:
             with contextlib.suppress(RuntimeError):
-                loop = asyncio.get_event_loop()
-                if loop.is_running():
-                    asyncio.create_task(self.cleanup())
+                loop = asyncio.get_running_loop()
+                loop.create_task(self.cleanup())
 
 
 class ManagedTemporaryFile(ManagedResource):

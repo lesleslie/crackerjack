@@ -179,27 +179,16 @@ class TestPublishManagerVersionRecommendation:
         loop = Mock()
         loop.is_running.return_value = True
         with patch("asyncio.get_event_loop", return_value=loop):
-            # The executor.submit(...).result(timeout=10) returns the coroutine
-            # result. We mock concurrent.futures via the submit call.
-            with patch(
-                "concurrent.futures.ThreadPoolExecutor",
-            ) as executor_cls:
-                executor = Mock()
-                future = Mock()
-                future.result.return_value = expected
-                executor.submit.return_value = future
-                executor.__enter__ = Mock(return_value=executor)
-                executor.__exit__ = Mock(return_value=False)
-                executor_cls.return_value = executor
+            # Use the REAL ThreadPoolExecutor and the REAL asyncio.run. The
+            # product hands `asyncio.run(coro)` to the executor; only a real
+            # executor actually runs it, and only then is the coroutine
+            # awaited. A mocked executor whose submit() returns a canned
+            # future -- and a mocked asyncio.run that returns without
+            # awaiting -- drops the coroutine on the floor, which is what
+            # produced "coroutine ... was never awaited".
+            result = manager._get_version_recommendation()
 
-                # Run the coroutine ourselves so that asyncio.run works.
-                # Patch asyncio.run inside the function to delegate to our coroutine.
-                with patch("asyncio.run", side_effect=lambda c: expected):
-                    result = manager._get_version_recommendation()
-
-        # Either the running-loop branch (returns expected) or the fallback
-        # (None) is acceptable here — the function must not raise.
-        assert result in (expected, None)
+        assert result is expected
 
 
 @pytest.mark.unit
