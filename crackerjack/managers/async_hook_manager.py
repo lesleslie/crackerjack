@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-import asyncio
 import typing as t
 from pathlib import Path
 
+from crackerjack.core.async_bridge import run_coroutine
 from crackerjack.models.protocols import (
     AsyncHookExecutorProtocol,
     ConsoleInterface,
@@ -83,10 +83,10 @@ class AsyncHookManager:
         return execution_result.results
 
     def run_fast_hooks(self) -> list[HookResult]:
-        return asyncio.run(self.run_fast_hooks_async())
+        return run_coroutine(self.run_fast_hooks_async)
 
     def run_comprehensive_hooks(self) -> list[HookResult]:
-        return asyncio.run(self.run_comprehensive_hooks_async())
+        return run_coroutine(self.run_comprehensive_hooks_async)
 
     async def install_hooks_async(self) -> bool:
         self.console.print(
@@ -95,7 +95,7 @@ class AsyncHookManager:
         return True
 
     def install_hooks(self) -> bool:
-        return asyncio.run(self.install_hooks_async())
+        return run_coroutine(self.install_hooks_async)
 
     async def update_hooks_async(self) -> bool:
         self.console.print(
@@ -104,7 +104,7 @@ class AsyncHookManager:
         return True
 
     def update_hooks(self) -> bool:
-        return asyncio.run(self.update_hooks_async())
+        return run_coroutine(self.update_hooks_async)
 
     @staticmethod
     def get_hook_summary(

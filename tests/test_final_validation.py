@@ -83,11 +83,11 @@ def test_fast_hooks_failure_behavior() -> bool | None:
         # Test fast hooks only first
         result = subprocess.run(
             ["python", "-m", "crackerjack", "--fast"],
-            check=False, capture_output=True,
+            check=False,
+            capture_output=True,
             text=True,
             timeout=45,
         )
-
 
         fast_hooks_fail = result.returncode != 0
 
@@ -95,7 +95,8 @@ def test_fast_hooks_failure_behavior() -> bool | None:
         start_time = time.time()
         result = subprocess.run(
             ["python", "-m", "crackerjack", "-t"],
-            check=False, capture_output=True,
+            check=False,
+            capture_output=True,
             text=True,
             timeout=60,
         )
@@ -112,10 +113,8 @@ def test_fast_hooks_failure_behavior() -> bool | None:
         hook_indicators = ["🔍 HOOKS", "quality checks", "trailing-whitespace"]
         hooks_ran = any(indicator in output for indicator in hook_indicators)
 
-
         # Check for early exit (should be fast if it stops at fast hooks)
         early_exit = duration < 30  # Should exit quickly if stopping at fast hooks
-
 
         # Analysis
         if fast_hooks_fail and result.returncode != 0 and not tests_attempted:
@@ -166,10 +165,14 @@ def test_implementation_directly() -> bool | None:
         else:
             return False
 
-        # Check that the workflow uses the return value correctly
+        # Check that the workflow AWAITS the coroutine. It used to return
+        # it from a sync method as if it were a bool: the coroutine was
+        # created, returned, and never awaited -- so the fast-hooks phase
+        # never ran and CPython reported "coroutine ... was never
+        # awaited" when the object was collected.
         workflow_source = inspect.getsource(WorkflowPipeline._run_fast_hooks_phase)
 
-        if "if not self.phases.run_fast_hooks_only(options):" in workflow_source:
+        if "await self.phases.run_fast_hooks_only(options)" in workflow_source:
             pass
         else:
             return False

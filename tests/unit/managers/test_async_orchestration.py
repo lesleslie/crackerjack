@@ -4,6 +4,8 @@ Tests async hook execution, parallel failure modes, timeout handling,
 error propagation, and progress callback integration.
 """
 
+import gc
+import warnings
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
@@ -442,7 +444,9 @@ class TestInstallHooks:
         assert result is True
         mock_console.print.assert_called_once()
 
-    def test_install_hooks_sync_wrapper(self, mock_console: MagicMock, tmp_path: Path) -> None:
+    def test_install_hooks_sync_wrapper(
+        self, mock_console: MagicMock, tmp_path: Path
+    ) -> None:
         """Test that sync wrapper runs async install."""
         manager = AsyncHookManager(
             console=mock_console,
@@ -474,7 +478,9 @@ class TestUpdateHooks:
         assert result is True
         mock_console.print.assert_called_once()
 
-    def test_update_hooks_sync_wrapper(self, mock_console: MagicMock, tmp_path: Path) -> None:
+    def test_update_hooks_sync_wrapper(
+        self, mock_console: MagicMock, tmp_path: Path
+    ) -> None:
         """Test that sync wrapper runs async update."""
         manager = AsyncHookManager(
             console=mock_console,
@@ -685,7 +691,9 @@ class TestErrorPropagation:
     ) -> None:
         """Test that hook errors are properly propagated."""
         results = [
-            HookResult(hook_name="hook1", status="error", duration=0.0, error="Critical error"),
+            HookResult(
+                hook_name="hook1", status="error", duration=0.0, error="Critical error"
+            ),
         ]
 
         strategy = MagicMock()
@@ -885,3 +893,116 @@ class TestEdgeCases:
         # Verify parallel settings were applied
         assert strategy.parallel is True
         assert strategy.max_workers == 3
+
+
+class TestAsyncHookManagerSyncWrappers:
+    """The sync wrappers must survive a thread that already runs a loop.
+
+    req: REQ-GREENBASE-003
+
+    Each wrapper called ``asyncio.run`` on its coroutine. ``asyncio.run``
+    refuses to start a second event loop in a thread that already owns
+    one, and it raises *before* awaiting the coroutine it was handed --
+    so the coroutine was dropped, and CPython's collector reported
+    ``RuntimeWarning: coroutine 'AsyncHookManager.run_...' was never
+    awaited`` long after the fact, in an unrelated place.
+
+    The work never happened either: the wrapper raised instead of
+    returning its results.
+    """
+
+    @staticmethod
+    def _manager(
+        mock_console: MagicMock,
+        tmp_path: Path,
+        mock_config_loader: MagicMock,
+        mock_executor: MagicMock,
+    ) -> AsyncHookManager:
+        """Build a manager whose executor returns an empty result set."""
+        mock_executor.execute_strategy = AsyncMock(
+            return_value=AsyncHookExecutionResult(
+                strategy_name="comprehensive",
+                results=[],
+                total_duration=1.0,
+                success=True,
+            )
+        )
+        return AsyncHookManager(
+            console=mock_console,
+            pkg_path=tmp_path,
+            async_executor=mock_executor,
+            config_loader=mock_config_loader,
+            max_concurrent=5,
+        )
+
+    async def test_run_fast_hooks_from_inside_a_running_loop(
+        self,
+        mock_console: MagicMock,
+        tmp_path: Path,
+        mock_config_loader: MagicMock,
+        mock_async_executor: MagicMock,
+    ) -> None:
+        """The wrapper returns its results from inside a live loop."""
+        manager = self._manager(
+            mock_console, tmp_path, mock_config_loader, mock_async_executor
+        )
+        assert manager.run_fast_hooks() == []
+
+    async def test_run_comprehensive_hooks_from_inside_a_running_loop(
+        self,
+        mock_console: MagicMock,
+        tmp_path: Path,
+        mock_config_loader: MagicMock,
+        mock_async_executor: MagicMock,
+    ) -> None:
+        """The wrapper returns its results from inside a live loop."""
+        manager = self._manager(
+            mock_console, tmp_path, mock_config_loader, mock_async_executor
+        )
+        assert manager.run_comprehensive_hooks() == []
+
+    async def test_install_and_update_hooks_from_inside_a_running_loop(
+        self,
+        mock_console: MagicMock,
+        tmp_path: Path,
+        mock_config_loader: MagicMock,
+        mock_async_executor: MagicMock,
+    ) -> None:
+        """The boolean wrappers run to completion from inside a live loop."""
+        manager = self._manager(
+            mock_console, tmp_path, mock_config_loader, mock_async_executor
+        )
+        assert manager.install_hooks() is True
+        assert manager.update_hooks() is True
+
+    async def test_no_never_awaited_warning_is_emitted(
+        self,
+        mock_console: MagicMock,
+        tmp_path: Path,
+        mock_config_loader: MagicMock,
+        mock_async_executor: MagicMock,
+    ) -> None:
+        """No coroutine is left dangling for the collector to report.
+
+        The warning is raised inside CPython's GC finalizer and swallowed,
+        so it cannot be turned into an error by ``-W error``. It is
+        asserted on directly instead.
+        """
+        manager = self._manager(
+            mock_console, tmp_path, mock_config_loader, mock_async_executor
+        )
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            manager.run_fast_hooks()
+            manager.run_comprehensive_hooks()
+            manager.install_hooks()
+            manager.update_hooks()
+            gc.collect()
+
+        never_awaited = [
+            str(w.message)
+            for w in caught
+            if "never awaited" in str(w.message)
+            and issubclass(w.category, RuntimeWarning)
+        ]
+        assert not never_awaited, f"a coroutine was left un-awaited: {never_awaited}"
