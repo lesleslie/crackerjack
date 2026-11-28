@@ -616,39 +616,120 @@ class TestComprehensiveStatusTool:
 # ─── Tool: crackerjack_list_slash_commands ────────────────────────────────────────────
 
 
+def _fake_tool(name: str, description: str = "", parameters: t.Any = None) -> t.Any:
+    """Build a stand-in for a registered MCP tool."""
+    tool = MagicMock()
+    tool.name = name
+    tool.description = description
+    tool.parameters = parameters if parameters is not None else {
+        "type": "object",
+        "properties": {},
+    }
+    return tool
+
+
+def _captured_tool_with_tool_list(
+    name: str,
+    tools: list[t.Any] | None = None,
+    error: Exception | None = None,
+) -> t.Any:
+    """Return the tool function, with the server's tool list mocked.
+
+    The plain ``_captured_tool`` helper hands the register function a
+    ``MagicMock`` app whose ``list_tools`` is not awaitable; this variant
+    supplies an ``AsyncMock`` so the tool can enumerate the live surface.
+    """
+    mock_app = MagicMock()
+    captured: list[t.Any] = []
+
+    def decorator() -> t.Any:
+        def wrap(func: t.Any) -> t.Any:
+            captured.append(func)
+            return func
+
+        return wrap
+
+    mock_app.tool = decorator
+    if error is not None:
+        mock_app.list_tools = AsyncMock(side_effect=error)
+    else:
+        mock_app.list_tools = AsyncMock(return_value=tools or [])
+    register_monitoring_tools(mock_app)
+    for fn in captured:
+        if fn.__name__ == name:
+            return fn
+    raise AssertionError(f"{name} not registered")
+
+
 @pytest.mark.unit
 class TestListSlashCommandsTool:
-    def test_success(self) -> None:
-        tool = _captured_tool("crackerjack_list_slash_commands")
+    def test_advertises_no_phantom_commands(self) -> None:
+        """The catalogue must never name a command that does not exist.
+
+        Regression guard: the tool used to advertise ``/crackerjack: run``,
+        ``/crackerjack: status`` and ``/crackerjack: init`` after those
+        files were deleted, so an agent following it would invoke commands
+        that do not exist.
+        """
+        tool = _captured_tool_with_tool_list(
+            "crackerjack_list_slash_commands",
+            [_fake_tool("crackerjack_run"), _fake_tool("crackerjack_status")],
+        )
         out = json.loads(_run(tool()))
-        assert "available_commands" in out
-        # Note: the source has a typo — the keys are "/ crackerjack: ..." (with
-        # a leading space) rather than "/crackerjack: ...".
-        assert "/ crackerjack: run" in out["available_commands"]
-        assert out["total_commands"] == 3
+        for name in out["available_commands"]:
+            assert "/ crackerjack:" not in name, (
+                f"phantom slash command advertised: {name}"
+            )
+            assert not name.startswith("/"), (
+                f"catalogue entry looks like a slash command: {name}"
+            )
+
+    def test_lists_the_live_tool_surface(self) -> None:
+        tool = _captured_tool_with_tool_list(
+            "crackerjack_list_slash_commands",
+            [
+                _fake_tool("crackerjack_run", "Run the auto-fix workflow."),
+                _fake_tool(
+                    "crackerjack_status",
+                    "Show status.",
+                    {
+                        "type": "object",
+                        "properties": {
+                            "scope": {"type": "string"},
+                            "verbose": {"type": "boolean"},
+                        },
+                        "required": ["scope"],
+                    },
+                ),
+            ],
+        )
+        out = json.loads(_run(tool()))
+        assert out["available_commands"] == ["crackerjack_run", "crackerjack_status"]
+        assert out["total_commands"] == 2
+        assert out["command_details"]["crackerjack_status"]["usage"] == (
+            "scope:string*|verbose:boolean"
+        )
+
+    def test_excludes_itself(self) -> None:
+        tool = _captured_tool_with_tool_list(
+            "crackerjack_list_slash_commands",
+            [
+                _fake_tool("crackerjack_list_slash_commands"),
+                _fake_tool("crackerjack_run"),
+            ],
+        )
+        out = json.loads(_run(tool()))
+        assert "crackerjack_list_slash_commands" not in out["available_commands"]
+        assert out["total_commands"] == 1
 
     def test_exception(self) -> None:
-        tool = _captured_tool("crackerjack_list_slash_commands")
-        # Patch ``json.dumps`` only on the FIRST call.  The source catches
-        # the resulting exception and emits its own error response using
-        # ``json.dumps`` again — by then we want the patched function to
-        # delegate to the real one so the tool returns a valid JSON string.
-        real_dumps = json.dumps
-
-        calls = {"n": 0}
-
-        def side_effect(*a: t.Any, **k: t.Any) -> t.Any:
-            calls["n"] += 1
-            if calls["n"] == 1:
-                raise RuntimeError("x")
-            # Use the real dumps — note this is the original function
-            # captured before patching, so it is NOT itself patched.
-            return real_dumps(*a, **k)
-
-        with patch("json.dumps", side_effect=side_effect):
-            out = _run(tool())
-        assert json.loads(out)["success"] is False
-        assert "x" in json.loads(out)["error"]
+        tool = _captured_tool_with_tool_list(
+            "crackerjack_list_slash_commands",
+            error=RuntimeError("bus down"),
+        )
+        out = json.loads(_run(tool()))
+        assert out["success"] is False
+        assert "bus down" in out["error"]
 
 
 # ─── Tool: crackerjack_get_filtered_status ────────────────────────────────────────────

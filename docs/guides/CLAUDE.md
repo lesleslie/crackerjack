@@ -101,13 +101,20 @@ System** section below.
 ## Role in the Bodai Trunk-Based Workflow
 
 Crackerjack is the **stage-3 merge gate** in the Bodai ecosystem's
-trunk-based agent-review dev workflow. Canonical spec:
-`~/Projects/mahavishnu/docs/specs/2026-10-03-agent-reviewed-trunk-based-dev.md`.
+trunk-based agent-review dev workflow. The contract lives in the decision
+record `~/Projects/mahavishnu/docs/decisions/2026-10-03-trunk-based-agent-review.md`.
+The design spec that used to live at
+`~/Projects/mahavishnu/docs/specs/2026-10-03-agent-reviewed-trunk-based-dev.md`
+was archived — removed from the tree — in `133501a8c`.
 
-When invoked from the workflow — the `merge-to-main` slash command,
+When invoked from the workflow — the `mahavishnu_merge_to_main` MCP tool,
 its SessionEnd hook, or `mahavishnu/core/merge_to_main.py::run_pipeline()`:
 
-- The gate invocation is **`crackerjack run -v`**. NOT `-p`.
+- The gate invocation is **`crackerjack run -v -f`**. NOT `-p`. The `-f`
+  flag is **fast-only**: it *replaces* the comprehensive phase rather
+  than adding to it, so a green fast gate says nothing about the
+  comprehensive hooks. Run `crackerjack run -v -t` when a change
+  touches them, the dependency set, or the test suite.
 - **`-p` (publish) must never fire from the merge path.** `-p` would
   tag, version-bump, and push, which the workflow explicitly forbids
   at the merge stage. Publish is stage 7, owned by the human.
@@ -418,11 +425,11 @@ The `agent-merge-on-end.py` SessionEnd hook (`.claude/hooks/agent-merge-on-end.p
 runs on every Claude session end. When the active worktree is on a feature
 branch and the merge workflow contract is satisfied, the hook squashes the
 branch into local `main` and clears the worktree. The orchestration module
-(`mahavishnu.core.merge_to_main`) and the `/merge-to-main` slash command
-live in the mahavishnu repo. See
-`docs/specs/2026-10-03-agent-reviewed-trunk-based-dev.md` for the full
-contract and `.claude/decisions/2026-10-03-trunk-based-agent-review.md`
-for the rationale.
+(`mahavishnu.core.merge_to_main`) and the `mahavishnu_merge_to_main` MCP
+tool live in the mahavishnu repo; the `/merge-to-main` slash command was
+retired there on 2026-11-28. See
+`docs/decisions/2026-10-03-trunk-based-agent-review.md` in the mahavishnu
+repo for the full contract and the rationale.
 
 **Push governance:** This repo retains user-controlled push. `git push origin main`
 is governed by the user; see

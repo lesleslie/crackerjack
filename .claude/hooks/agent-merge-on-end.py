@@ -4,8 +4,9 @@
 Fires ``python -m mahavishnu.core.merge_to_main`` at the end of a session
 when ALL skip conditions are clear (per spec §4.2). The hook is the
 primary in-session surface for the merge cycle; the
-``/merge-to-main`` slash command and the ``Skill(skill="merge-to-main", ...)``
-surface both invoke the same Python module.
+``mahavishnu_merge_to_main`` MCP tool (which never pushes) invokes the
+same Python module. The ``/merge-to-main`` slash command was retired on
+2026-11-28.
 
 **Skip conditions** (evaluated in order, all short-circuit before any
 subprocess call):

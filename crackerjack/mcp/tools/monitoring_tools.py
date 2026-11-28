@@ -487,65 +487,69 @@ def _register_comprehensive_status_tool(mcp_app: t.Any) -> None:
             return json.dumps(error_response, indent=2)
 
 
+def _summarize_parameters(schema: t.Any) -> str:
+    """Render an MCP input schema as ``name:type`` pairs.
+
+    A ``*`` marks a required parameter. Returns an empty string for a
+    schema that is not an object with properties (a tool that takes no
+    arguments renders as ``""``).
+    """
+    if not isinstance(schema, dict):
+        return ""
+    properties = schema.get("properties") or {}
+    if not isinstance(properties, dict):
+        return ""
+    required = schema.get("required") or []
+    required_names = set(required) if isinstance(required, list) else set()
+    parts: list[str] = []
+    for name, spec in properties.items():
+        spec = spec if isinstance(spec, dict) else {}
+        type_name = spec.get("type", "any")
+        if isinstance(type_name, list):
+            type_name = "|".join(str(entry) for entry in type_name)
+        suffix = "*" if name in required_names else ""
+        parts.append(f"{name}:{type_name}{suffix}")
+    return "|".join(parts)
+
+
 def _register_command_help_tool(mcp_app: t.Any) -> None:
     @mcp_app.tool()
     async def crackerjack_list_slash_commands() -> str:
-        """List the available Crackerjack slash commands and their usage.
+        """List the Crackerjack MCP tools and their usage.
 
-        Describes the ``/crackerjack:run``, ``/crackerjack:status`` and
-        ``/crackerjack:init`` commands with their parameters and
-        features, so a caller can pick the right one.
+        Describes every tool this server registers, with its parameters and
+        a usage summary, so a caller can pick the right one.
+
+        Crackerjack registers **no slash commands**. An earlier version of
+        this tool advertised ``/crackerjack: run``, ``/crackerjack: status``
+        and ``/crackerjack: init``; those files were deleted in commit
+        ``31326eec`` (``chore(slash): remove crackerjack 1:1 wrapper slash
+        commands``). The response keys keep their original names so existing
+        consumers keep working, but the entries are MCP tool names.
 
         Returns
         -------
         str
-            JSON string with ``available_commands``, ``command_details``
-            (per-command description, usage, kwargs and features) and
-            ``total_commands``.
+            JSON string with ``available_commands`` (the registered tool
+            names), ``command_details`` (per-tool description and parameter
+            summary) and ``total_commands``.
         """
         try:
-            commands = {
-                "/ crackerjack: run": {
-                    "description": "Run full iterative auto-fixing with AI agent, tests, progress tracking, and verbose output",
-                    "usage": "Direct execution-no parameters needed",
-                    "features": [
-                        "Up to 10 iterations of quality improvement",
-                        "Advanced orchestrator with adaptive strategies",
-                        "Automatic service management",
-                        "Debug mode support",
-                    ],
-                },
-                "/ crackerjack: status": {
-                    "description": "Get comprehensive system status including servers, jobs, and resource usage",
-                    "usage": "Direct execution-no parameters needed",
-                    "features": [
-                        "MCP server health monitoring",
-                        "Active job tracking",
-                        "Resource usage metrics",
-                        "Error counts and progress data",
-                    ],
-                },
-                "/ crackerjack: init": {
-                    "description": "Initialize or update crackerjack configuration with smart configuration merging",
-                    "usage": "Optional parameters: target_path (defaults to current directory)",
-                    "kwargs": {
-                        "force": "boolean-force overwrite existing configurations",
-                    },
-                    "features": [
-                        "Smart merge preserving existing configurations",
-                        "Universal Python project compatibility",
-                        "pyproject.toml and pre-commit setup",
-                        "Documentation and MCP configuration",
-                        "Non-destructive configuration updates",
-                    ],
-                },
-            }
+            tools = await mcp_app.list_tools()
+            details: dict[str, t.Any] = {}
+            for tool in tools:
+                if tool.name == "crackerjack_list_slash_commands":
+                    continue
+                details[tool.name] = {
+                    "description": (tool.description or "").strip(),
+                    "usage": _summarize_parameters(tool.parameters),
+                }
 
             return json.dumps(
                 {
-                    "available_commands": list[t.Any](commands.keys()),
-                    "command_details": commands,
-                    "total_commands": len(commands),
+                    "available_commands": list[t.Any](details.keys()),
+                    "command_details": details,
+                    "total_commands": len(details),
                 },
                 indent=2,
             )
@@ -553,7 +557,7 @@ def _register_command_help_tool(mcp_app: t.Any) -> None:
         except Exception as e:
             return json.dumps(
                 {
-                    "error": f"Failed to list[t.Any] slash commands: {e}",
+                    "error": f"Failed to list crackerjack tools: {e}",
                     "success": False,
                 },
                 indent=2,
