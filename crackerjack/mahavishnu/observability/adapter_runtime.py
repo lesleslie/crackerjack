@@ -1,3 +1,20 @@
+"""Adapter runtime observability substrate (upstream spec #8 fork).
+
+naming-exempt: rule-5c -- this module's subject is the Oneiric adapter
+registry's settings activation, so it may carry the word it polices.
+
+This is crackerjack's fork of the upstream spec #8 substrate, kept in the
+nested ``mahavishnu/`` layout for development and reachable only from
+``tests/unit/test_adapter_observability.py``. Upstream has moved on; see
+``docs/plans/2026-11-14-remove-dead-module-cluster.md``, whose verdict on
+this fork is still open -- re-fork it, or delete it with its test.
+
+The model is an immutable settings-version row plus the persister
+interface that writes and reads it. The HTTP persister is a stub that
+raises ``NotImplementedError`` with a ``TODO(Workstream C)`` marker, so
+accidental wiring is caught at runtime.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
