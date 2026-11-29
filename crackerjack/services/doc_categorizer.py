@@ -314,6 +314,31 @@ class DocumentationCategorizer:
         "docs/decisions",
     )
 
+    #: Areas whose documents are *records*, not work products. A record
+    #: is retained, not archived — the shared frontmatter vocabulary says
+    #: so in the roles themselves: ``role: superseded`` is "retained for
+    #: the chain", ``role: historical`` is "preserved for traceability,
+    #: not for current action", and ``role: canonical`` is "the source of
+    #: truth for its topic". None of those is an invitation to sweep a
+    #: document into an archive; the archive policies in the Bodai repos
+    #: cover plans and specs.
+    #:
+    #: So a document in a record store is never an archival candidate,
+    #: whatever its filename says. The categoriser matches names, and a
+    #: decision whose name contains ``-plan-`` matches the
+    #: ``implementation_plans`` pattern: a filename regex cannot tell a
+    #: decision *about* plan execution from a plan. The lifecycle gate
+    #: would hold such a document anyway — but it would report it as
+    #: held on every run, forever, for a document that will never reach
+    #: ``shipped``. A standing false alarm teaches the operator to
+    #: ignore the gate, which is the one thing the gate must not cost.
+    #:
+    #: This is a classification decision, not a lifecycle one, so it
+    #: lives in :meth:`categorize_file` — the single place a document's
+    #: disposition is decided, and therefore the single place no
+    #: detection path can bypass.
+    RECORD_STORES: tuple[str, ...] = ("docs/decisions",)
+
     def __init__(
         self,
         docs_root: Path,
@@ -389,7 +414,34 @@ class DocumentationCategorizer:
                 return candidate
             counter += 1
 
+    def _is_in_record_store(self, filepath: Path) -> bool:
+        """Return whether ``filepath`` lives in one of the record stores.
+
+        A record store is named relative to ``docs_root`` the same way
+        :attr:`SCANNED_ARCHIVE_AREAS` is: ``docs_root`` is the project
+        root, and the areas are paths beneath it. The match is on the
+        file's parent directory, so a document nested deeper in a record
+        store is recognised too.
+        """
+        try:
+            relative = filepath.parent.relative_to(self.docs_root)
+        except ValueError:
+            return False
+        for store in self.RECORD_STORES:
+            store_parts = tuple(store.split("/"))
+            if relative.parts[: len(store_parts)] == store_parts:
+                return True
+        return False
+
     def categorize_file(self, filepath: Path) -> CategoryResult:
+        if self._is_in_record_store(filepath):
+            # A record is retained, not archived. See RECORD_STORES.
+            return CategoryResult(
+                category=None,
+                destination=None,
+                reason="Record store — retained in place, never swept",
+            )
+
         filename = filepath.name
 
         for category, config in self.CATEGORIES.items():

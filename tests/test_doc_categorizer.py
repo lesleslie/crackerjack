@@ -440,3 +440,90 @@ class TestFrontmatterContract:
         )
 
         assert categorizer.lifecycle_permits_archival(path) is False
+
+
+# A decision whose name contains ``-plan-``. The ``implementation_plans``
+# pattern (``.*-plan-.*\.md``) matches it, so the name alone routes it to
+# the plan archive. This is the exact shape of mahavishnu's
+# ``2026-11-22-fleet-plan-execution-deferral.md``.
+DECISION_NAME = "2026-11-22-fleet-plan-execution-deferral.md"
+DECISION_BODY = (
+    "---\nstatus: active\nrole: canonical\nkind: decision\n---\n\n# Decision\n"
+)
+
+
+class TestRecordStores:
+    """A record is retained, not archived."""
+
+    def test_a_decision_matching_a_plan_pattern_is_not_a_candidate(
+        self,
+        docs_root: Path,
+    ) -> None:
+        """A decision named like a plan is still a decision.
+
+        The name matches the ``implementation_plans`` pattern, so only the
+        record-store rule keeps it out of the plan archive.
+        """
+        _write(docs_root, f"docs/decisions/{DECISION_NAME}", DECISION_BODY)
+
+        candidates = DocumentationCategorizer(docs_root).get_archival_candidates()
+
+        assert DECISION_NAME not in {p.name for p in candidates}
+
+    def test_a_shipped_decision_is_not_a_candidate(self, docs_root: Path) -> None:
+        """Even a ``shipped`` decision is retained.
+
+        ``shipped`` licenses the *archival* of a work product. A decision
+        is not a work product: the frontmatter contract keeps it for the
+        chain (``role: superseded``) or for traceability
+        (``role: historical``). No lifecycle makes it archivable.
+        """
+        _write(
+            docs_root,
+            f"docs/decisions/{DECISION_NAME}",
+            "---\nstatus: shipped\nrole: canonical\nkind: decision\n---\n\n# D\n",
+        )
+
+        categorizer = DocumentationCategorizer(docs_root)
+
+        assert categorizer.get_archival_candidates() == []
+        assert (
+            categorizer.get_archive_subdirectory(
+                docs_root / "docs/decisions" / DECISION_NAME
+            )
+            is None
+        )
+
+    def test_a_plan_outside_a_record_store_is_still_a_candidate(
+        self,
+        docs_root: Path,
+    ) -> None:
+        """The exclusion is scoped to record stores.
+
+        A plan in ``docs/plans/`` is a work product and keeps its place
+        in the candidate list — the gate still decides whether it moves.
+        """
+        _write(
+            docs_root,
+            f"docs/plans/{IMPLEMENTATION_NAME}",
+            "---\nstatus: complete\nrole: implementation\n---\n\n# Plan\n",
+        )
+
+        candidates = DocumentationCategorizer(docs_root).get_archival_candidates()
+
+        assert IMPLEMENTATION_NAME in {p.name for p in candidates}
+
+    def test_a_decision_in_another_store_is_still_a_candidate(
+        self,
+        docs_root: Path,
+    ) -> None:
+        """Only the named record stores are records.
+
+        A document elsewhere that happens to be named like a plan keeps
+        the name-based behaviour, so the rule cannot silently widen.
+        """
+        _write(docs_root, f"docs/{DECISION_NAME}", DECISION_BODY)
+
+        candidates = DocumentationCategorizer(docs_root).get_archival_candidates()
+
+        assert DECISION_NAME in {p.name for p in candidates}

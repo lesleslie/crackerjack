@@ -34,6 +34,13 @@ Only markdown is gated: it is the only thing that carries a frontmatter
 lifecycle. The loose non-markdown root artifacts the archiver also
 sweeps have none, and a binary `.backup` cannot be read as UTF-8 at all.
 
+**Records:** a document in a record store (`docs/decisions/`) is not a work
+product and is never an archival candidate — whatever its name and
+whatever its status. The rule lives in the categorizer's
+`categorize_file()`, the single place a document's disposition is decided,
+so no detection path can bypass it. It is a *classification* rule, not a
+lifecycle one: the lifecycle gate stays applied at exactly one point.
+
 **Tech Stack:** Python 3.13+, pytest, PyYAML (already a dependency of
 `crackerjack.services.frontmatter`).
 
@@ -1001,3 +1008,57 @@ above undoes it.)
 now that the tool enforces the gate. It should be reverted once this
 lands; the guard is recorded in
 `~/Projects/mahavishnu/docs/decisions/2026-11-15-publish-cleanup-bypasses-archive-gate.md`.
+
+### Phase 2 — record stores are not work products
+
+**The defect:** the categoriser matches names, and a decision whose name
+contains `-plan-` matches the `implementation_plans` pattern. Mahavishnu's
+`docs/decisions/2026-11-22-fleet-plan-execution-deferral.md` — a canonical
+decision *about* plan execution — was therefore classified as an
+implementation plan and proposed for the plan archive.
+
+The lifecycle gate held it, because the decision is `status: active` and a
+decision never reaches `shipped`. That is the gate working, but it is not
+free: the cleanup reports a held file on every run, for a document that will
+never become archivable. A standing false alarm teaches the operator to
+ignore the gate — which is the one thing the gate must not cost. The repo's
+own decision says the candidate list staying non-empty is *by design*
+(`docs/decisions/2026-11-15-publish-cleanup-bypasses-archive-gate.md`), and
+this phase keeps that property for work products while removing it for
+records.
+
+**The rule:** a document in a record store is retained, not archived. The
+frontmatter contract says so in the roles themselves — `role: superseded`
+is "retained for the chain", `role: historical` is "preserved for
+traceability, not for current action", `role: canonical` is "the source of
+truth for its topic" — and the archive policies cover plans and specs. No
+lifecycle makes a decision archivable.
+
+**Deltas:**
+
+- `crackerjack/services/doc_categorizer.py` — a `RECORD_STORES` constant
+  naming the record stores, an `_is_in_record_store()` helper, and a
+  `categorize_file()` guard that returns no category for a document in
+  one. The categoriser remains the single place a document's disposition
+  is decided, so no detection path bypasses the rule. The legacy fallback
+  detector globs the project root only and never reached a record store.
+- `tests/test_doc_categorizer.py` — a decision matching the plan pattern
+  is not a candidate; a `shipped` decision is still not a candidate; a plan
+  outside a record store is still a candidate; a decision-named document
+  outside the record stores is still a candidate, so the rule cannot widen.
+- `docs/DOCS_CLEANUP_GUIDELINES.md` — the operator-facing decision tree
+  gains the record-store branch, and the prose states the rule.
+
+**Red/green:** the two defect tests fail without the guard
+(`assert '2026-11-22-fleet-plan-execution-deferral.md' not in {...}` and
+`assert [...] == []`) and pass with it; the two scope tests pass either way,
+which is what makes them scope tests.
+
+**Verification:**
+
+- `pytest tests/test_doc_categorizer.py tests/test_documentation_cleanup.py tests/test_docs_cleanup_guidelines.py tests/test_git_cleanup.py`
+  → 125 passed.
+- Against mahavishnu's real tree, through the categoriser: 2 archival
+  candidates before (the live routing plan and the deferral decision, both
+  held), **1** after (the live routing plan, still held). The deferral
+  decision is now `category=None — "Record store — retained in place, never swept"`.

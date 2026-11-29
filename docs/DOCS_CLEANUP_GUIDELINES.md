@@ -136,22 +136,29 @@ is the authority, and the examples further down are checked against it by
 ## Decision Tree
 
 ```
-Does it carry YAML frontmatter (a governed document)?
-├─ Yes → Is it closed (status: shipped)?
-│   ├─ Yes → Move to <area>/.archive/<category>/
-│   └─ No  → Leave it where it is — the gate covers every governed
-│            document, not only plans
-└─ No → Is it an implementation plan?
-    ├─ Yes → Keep in root or docs/ while it is active — and give it
-    │        frontmatter: with NO frontmatter at all the cleanup treats
-    │        it as a scratch artifact and sweeps it by name
-    └─ No → Is it a completion report?
-        ├─ Yes → Move to <area>/.archive/summaries/
-        └─ No → Is it user-facing docs?
-            ├─ Yes → Keep in accessible location
-            └─ No → Is it reference documentation?
-                ├─ Yes → Move to docs/reference/
-                └─ No → Is it audit/investigation?
+Does it live in a record store (docs/decisions/)?
+├─ Yes → Retain it in place. A decision is a record, not a work product:
+│         the frontmatter contract keeps it for the chain (role:
+│         superseded) or preserves it for traceability (role:
+│         historical). No lifecycle makes a decision archivable, and its
+│         name does not decide it either — a decision named
+│         "...-plan-..." is still a decision.
+└─ No → Does it carry YAML frontmatter (a governed document)?
+    ├─ Yes → Is it closed (status: shipped)?
+    │   ├─ Yes → Move to <area>/.archive/<category>/
+    │   └─ No  → Leave it where it is — the gate covers every governed
+    │            document, not only plans
+    └─ No → Is it an implementation plan?
+        ├─ Yes → Keep in root or docs/ while it is active — and give it
+        │        frontmatter: with NO frontmatter at all the cleanup treats
+        │        it as a scratch artifact and sweeps it by name
+        └─ No → Is it a completion report?
+            ├─ Yes → Move to <area>/.archive/summaries/
+            └─ No → Is it user-facing docs?
+                ├─ Yes → Keep in accessible location
+                └─ No → Is it reference documentation?
+                    ├─ Yes → Move to docs/reference/
+                    └─ No → Is it audit/investigation?
                     ├─ Yes → Move to <area>/.archive/audits/ or /investigations/
                     └─ No → Review manually
 ```
@@ -160,6 +167,17 @@ A document at `status: complete` is **not** closed — "delivered" is not
 "verified". Flip it to `shipped` before archiving it. The gate applies to
 any document with frontmatter: a completion report at `status: complete`
 stays put just as a plan does.
+
+A document in a **record store** (`docs/decisions/`) is never swept, whatever
+its name and whatever its status. A decision is retained, not archived — the
+frontmatter contract keeps a superseded decision for the chain and preserves
+a historical one for traceability. The categoriser matches filenames, and a
+decision whose name contains `-plan-` matches the implementation-plans
+pattern, so the record-store rule is what stops a decision from being swept
+into a plan archive. Without it the lifecycle gate would still hold such a
+document — but it would report it as *held* on every run, forever, for a
+document that will never reach `shipped`, which trains the operator to
+ignore the gate.
 
 ## Examples
 
