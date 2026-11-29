@@ -54,6 +54,7 @@ EXIT_VIOLATIONS = 1
 EXIT_GUARD_ERROR = 2
 
 #: The repository-local guard, relative to the repository root.
+# req: REQ-MCPTD-012 — the surface guard runs in the build, not only in a test.
 GUARD_RELATIVE_PATH = Path("scripts") / "check_mcp_tool_surface.py"
 
 #: The snapshot the guard reads in fixture mode, relative to the root.
@@ -70,6 +71,36 @@ def find_fixture(repo_root: Path) -> Path | None:
     """Return the snapshot the guard reads, or ``None`` if there is none."""
     candidate = repo_root / FIXTURE_RELATIVE_PATH
     return candidate if candidate.is_file() else None
+
+
+def is_tracked(repo_root: Path, rel: Path) -> bool | None:
+    """Return whether ``rel`` is committed in ``repo_root``.
+
+    ``None`` means git could not answer — the directory is not a git
+    repository, or git is not on PATH. That is different from
+    ``False``, which means the file is present but *not* committed.
+
+    The distinction decides what the hook does with the file. A guard
+    that is not committed is not this repository's guard: it is a file
+    that happened to be lying in the working tree, and a build that
+    executes it would be running code the repository never accepted.
+    The same holds for the snapshot, which is data the verdict depends
+    on — an uncommitted snapshot could be written to hide a violation.
+    """
+    try:
+        result = subprocess.run(  # nosec B603 — argv-list, no shell
+            ["git", "ls-files", "-z", "--", rel.as_posix()],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    if result.returncode != 0:
+        return None
+    tracked = {name for name in result.stdout.split("\x00") if name}
+    return rel.as_posix() in tracked
 
 
 def _relativise(path: Path, repo_root: Path) -> str:
@@ -157,12 +188,28 @@ def main(argv: list[str] | None = None) -> int:
         )
         return EXIT_OK
 
+    if is_tracked(repo_root, GUARD_RELATIVE_PATH) is not True:
+        sys.stderr.write(
+            f"mcp-surface-guard: {_relativise(guard, repo_root)} is not "
+            "committed in this repository — skipping rather than executing "
+            "it.\n"
+        )
+        return EXIT_OK
+
     fixture = find_fixture(repo_root)
     if fixture is None:
         sys.stderr.write(
             f"mcp-surface-guard: {_relativise(guard, repo_root)} is present but "
             f"{_relativise(FIXTURE_RELATIVE_PATH, repo_root)} is not — "
             "skipping.\n"
+        )
+        return EXIT_OK
+
+    if is_tracked(repo_root, FIXTURE_RELATIVE_PATH) is not True:
+        sys.stderr.write(
+            f"mcp-surface-guard: {_relativise(fixture, repo_root)} is not "
+            "committed in this repository — skipping rather than reading "
+            "it.\n"
         )
         return EXIT_OK
 
