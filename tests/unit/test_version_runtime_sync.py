@@ -85,6 +85,18 @@ def test_mcp_server_core_falls_back_to_canonical_sentinel() -> None:
     ``crackerjack.api`` (which chain through the same
     ``importlib.metadata.version`` entry point during module import)
     succeed normally.
+
+    The module is executed under its own name, not ``"__main__"``.
+    ``runpy.run_module`` defaults ``run_name`` to the module's name,
+    which is what a plain import does -- and it keeps the module's
+    ``if __name__ == "__main__":`` guard from firing. That guard starts
+    a real MCP server: it reads the project path out of ``sys.argv``
+    (which, under pytest, is pytest's own argument list), creates
+    directories, and blocks on stdin. A unit test that asserts a
+    version string has no business starting a server to get it, and the
+    server's outcome depends on how the suite was invoked -- which is
+    exactly the kind of coupling that made this test fail only in a
+    full-suite run.
     """
     import runpy
 
@@ -101,7 +113,6 @@ def test_mcp_server_core_falls_back_to_canonical_sentinel() -> None:
     with patch("importlib.metadata.version", side_effect=_filter_side_effect):
         exec_globals = runpy.run_module(
             "crackerjack.mcp.server_core",
-            run_name="__main__",
             init_globals=None,
         )
         fresh_globals.update(exec_globals or {})

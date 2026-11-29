@@ -31,11 +31,7 @@ Design rules (mirroring ``mahavishnu.core.runtime_facts``):
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
-
-if TYPE_CHECKING:
-    from fastmcp import FastMCP
-
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +53,19 @@ class RuntimeFactsBuilder:
 
     CATEGORY_UNKNOWN = "unknown"
 
-    def __init__(self, app: FastMCP) -> None:
+    def __init__(self, app: Any) -> None:
+        """Bind the app whose registry is enumerated.
+
+        ``Any`` rather than ``FastMCP``: the builder never calls a
+        FastMCP-specific API. It probes for ``_tool_manager._tools``
+        and falls back to ``list_tools()``, both through ``getattr``
+        with defaults, because neither is guaranteed to exist -- an
+        older FastMCP has no ``_tool_manager``, and the test suite
+        passes a stand-in with a different registry shape. An
+        annotation that says ``FastMCP`` would promise more than the
+        code requires, and would reject the shapes it actually
+        handles.
+        """
         self._app = app
 
     def build_all(self) -> dict[str, Any]:
