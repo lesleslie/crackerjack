@@ -521,3 +521,9 @@ test-results/
 # oneiric, mahavishnu, crackerjack, session-buddy or mcp-common.
 data/
 # <<< bodai-shared-gitignore <<<
+
+# The package ships a tracked `crackerjack/data/` subpackage, but the shared
+# `data/` rule above excludes it from every build (hatchling honours
+# .gitignore when selecting wheel files). This negation is repo-local and
+# lives outside the shared block, so `crackerjack gitignore sync` keeps it.
+!crackerjack/data/

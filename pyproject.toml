@@ -275,6 +275,13 @@ neural = []
 include = [
     "crackerjack/**/*.py",
     "crackerjack/**/*.md",
+    # Runtime data the package reads at run time rather than importing.
+    # `crackerjack/services/mermaid_renderer.py` resolves this runner
+    # relative to the installed package, so a wheel that drops it makes
+    # `crackerjack docs check-mermaid` fail from any install with
+    # FileNotFoundError -- while working from a source checkout, which is
+    # why the gap went unnoticed.
+    "crackerjack/bin/**",
     "templates/GITIGNORE_BODAI.md",
 ]
 
