@@ -10,6 +10,37 @@ blocks_on: []
 topic: changelog
 ---
 
+## [0.96.2] - 2026-11-29
+
+### Changed
+
+- Docs/adapter-naming-exempt-marker -> main
+- Fix/gitignore-repos-yaml -> main
+- Fix/phantom-slash-command-catalogue -> main
+- Fix/private-repo-leak-scrub -> main
+
+### Fixed
+
+- Clear three failures the gate was already red on
+- hooks: Narrow the loop probe, and let the orchestration branch run
+- hooks: Run hook coroutines where the loop can actually await them
+- mcp: Give the server a run path that runs
+- models: Keep pytest from collecting the Test* classes
+- packaging: Ship the runtime data files the wheel was dropping
+- tests: Restore the asyncio import the decorator test needs
+- types: Drop three casts the ty gate was already red on
+- warnings: Clear six easily-resolvable warning classes
+- warnings: Release the awaitables the timeout and runtime paths drop
+- warnings: Run the coroutines the resource manager and the mocks drop
+- watchdog: Do not build a coroutine when there is no running loop
+
+### Testing
+
+- bodai: Guard the registry by its own consistency, not a row count
+- Close the coroutine a patched async entry point receives
+- config: Restore the hidden-directory exclusion to norecursedirs
+- Remove the warning classes the fleet no longer wants
+
 ## [0.96.1] - 2026-11-21
 
 ### Changed
