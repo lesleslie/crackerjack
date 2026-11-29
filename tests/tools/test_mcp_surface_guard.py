@@ -35,8 +35,10 @@ from crackerjack.tools.mcp_surface_guard import (
     GUARD_RELATIVE_PATH,
     find_fixture,
     find_guard,
+    is_committed,
     is_tracked,
     main,
+    matches_head,
     run_guard,
 )
 
@@ -131,6 +133,35 @@ class TestIsTracked:
     ) -> None:
         assert is_tracked(tmp_path, Path("README.md")) is None
 
+    def test_a_committed_file_matches_head(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path)
+        assert matches_head(repo, Path("README.md")) is True
+
+    def test_an_edited_file_does_not_match_head(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path)
+        (repo / "README.md").write_text("edited\n", encoding="utf-8")
+        assert matches_head(repo, Path("README.md")) is False
+
+    def test_a_staged_edit_does_not_match_head(self, tmp_path: Path) -> None:
+        """Staging is not committing.
+
+        A file that was staged and then edited again is in the index
+        and is not what HEAD holds.
+        """
+        repo = _make_repo(tmp_path)
+        (repo / "README.md").write_text("edited\n", encoding="utf-8")
+        _git(repo, "add", "README.md")
+        assert matches_head(repo, Path("README.md")) is False
+
+    def test_a_committed_file_is_committed(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path)
+        assert is_committed(repo, Path("README.md")) is True
+
+    def test_an_edited_file_is_not_committed(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path)
+        (repo / "README.md").write_text("edited\n", encoding="utf-8")
+        assert is_committed(repo, Path("README.md")) is False
+
 
 class TestRunGuard:
     def test_a_clean_guard_reports_ok(self, tmp_path: Path) -> None:
@@ -193,6 +224,24 @@ class TestMain:
         repo = _make_repo(tmp_path)
         _write_guard(repo, code=1)
         _write_fixture(repo)
+        assert main(["--repo-root", str(repo)]) == EXIT_OK
+        captured = capsys.readouterr()
+        assert "skipping" in captured.err
+        assert "guard stdout" not in captured.out
+
+    def test_an_edited_guard_is_not_executed(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The hook runs the bytes HEAD holds.
+
+        A guard that was committed and then edited in the working tree
+        is not the guard the repository accepted.
+        """
+        repo = _make_repo(tmp_path)
+        _write_guard(repo, code=1)
+        _write_fixture(repo)
+        _commit_all(repo)
+        _write_guard(repo, code=0)
         assert main(["--repo-root", str(repo)]) == EXIT_OK
         captured = capsys.readouterr()
         assert "skipping" in captured.err
