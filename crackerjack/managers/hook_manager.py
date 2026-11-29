@@ -432,7 +432,7 @@ class HookManagerImpl:
                     asyncio.run,
                     self._run_fast_hooks_orchestrated(),
                 )
-                return t.cast("list[HookResult]", future.result())
+                return future.result()
 
         strategy = self.config_loader.load_strategy("fast")
         strategy = self._filter_strategy_for_tool(strategy, self._active_tool)
@@ -478,7 +478,7 @@ class HookManagerImpl:
                     asyncio.run,
                     self._run_comprehensive_hooks_orchestrated(),
                 )
-                return t.cast("list[HookResult]", future.result())
+                return future.result()
 
         strategy = self.config_loader.load_strategy("comprehensive")
         strategy = self._filter_strategy_for_tool(strategy, self._active_tool)
@@ -526,7 +526,7 @@ class HookManagerImpl:
 
             with concurrent.futures.ThreadPoolExecutor() as executor:
                 future = executor.submit(asyncio.run, self._run_hooks_parallel())
-                return t.cast("list[HookResult]", future.result())
+                return future.result()
 
         fast_results = self.run_fast_hooks()
         comprehensive_results = self.run_comprehensive_hooks()
