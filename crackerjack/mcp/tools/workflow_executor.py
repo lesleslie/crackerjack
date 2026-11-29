@@ -1,19 +1,23 @@
 import asyncio
 import contextlib
+import logging
 import time
 import typing as t
 import uuid
+from pathlib import Path
 
-from crackerjack.mcp.context import get_context
+from crackerjack.mcp.context import get_context, resolve_project_directory
 
 from .progress_tools import _update_progress
+
+logger = logging.getLogger(__name__)
 
 
 async def execute_crackerjack_workflow(
     args: str,
     kwargs: dict[str, t.Any],
 ) -> dict[str, t.Any]:
-    job_id = str(uuid.uuid4())[:8]
+    job_id = uuid.uuid4().hex
 
     context = get_context()
 
@@ -50,12 +54,17 @@ async def _execute_crackerjack_background(
 ) -> None:
     try:
         result = await _execute_crackerjack_sync(job_id, args, kwargs, context)
+        status = result.get("status", "completed")
+        # The progress record keeps a summary, not the internals: the
+        # outcome and any reason go in the message, and the detail
+        # stays in the server log.
+        detail = str(result.get("error") or f"Execution {status}")
 
         _update_progress(
             job_id,
             {
-                "status": result.get("status", "completed"),
-                "result": result,
+                "status": status,
+                "message": detail,
                 "timestamp": time.time(),
                 "final": True,
             },
@@ -65,17 +74,22 @@ async def _execute_crackerjack_background(
             100,
             "completed",
             100,
-            f"Execution {result.get('status', 'completed')}",
+            detail,
         )
-    except Exception as e:
-        import traceback
+    except Exception:
+        # The detail stays in the server log. The progress record is
+        # readable by the MCP client, so it carries a fixed summary and
+        # the job id -- enough to correlate with the log -- rather than
+        # the text of an exception the server did not write.
+        logger.exception("Crackerjack execution failed for job %s", job_id)
+        summary = f"Execution failed; see the server log for job {job_id}"
 
         _update_progress(
             job_id,
             {
                 "status": "failed",
-                "error": str(e),
-                "traceback": traceback.format_exc(),
+                "error": summary,
+                "job_id": job_id,
                 "timestamp": time.time(),
                 "final": True,
             },
@@ -85,7 +99,7 @@ async def _execute_crackerjack_background(
             -1,
             "failed",
             -1,
-            f"Execution failed: {e}",
+            summary,
         )
 
 
@@ -131,10 +145,21 @@ async def _initialize_execution(
     )
 
     working_dir = kwargs.get("working_directory", ".")
-    from pathlib import Path
 
-    working_path = Path(working_dir)
-    if not working_path.exists():
+    # The quality gates mutate files, so the client must not be able to
+    # aim them at an arbitrary directory. The path has to stay inside
+    # the server's own project.
+    project_root = context.config.project_path if context else Path.cwd()
+    try:
+        working_path = resolve_project_directory(project_root, working_dir)
+    except ValueError as e:
+        return {
+            "status": "failed",
+            "error": str(e),
+            "job_id": job_id,
+        }
+
+    if not working_path.is_dir():
         return {
             "status": "failed",
             "error": f"Working directory does not exist: {working_dir}",
@@ -193,10 +218,13 @@ async def _setup_orchestrator(
             "job_id": job_id,
         }
 
-    except Exception as e:
+    except Exception:
+        # The exception text stays in the server log; the record the
+        # client reads carries a fixed summary.
+        logger.exception("Failed to create orchestrator for job %s", job_id)
         return {
             "status": "failed",
-            "error": f"Failed to create orchestrator: {e}",
+            "error": "Failed to create the orchestrator; see the server log.",
             "job_id": job_id,
         }
 
@@ -566,12 +594,28 @@ async def _handle_iteration_error(
     error: Exception,
     context: t.Any,
 ) -> dict[str, t.Any]:
+    # The exception text stays in the server log; the progress record
+    # is readable by the MCP client, so it carries a fixed summary and
+    # the job id rather than the text of an exception the server did
+    # not write.
+    #
+    # The exception is passed explicitly rather than relying on
+    # ``sys.exc_info()``: this helper is also called from tests, where
+    # there is no ambient exception to pick up.
+    logger.error(
+        "Iteration %d failed for job %s",
+        iteration + 1,
+        job_id,
+        exc_info=error,
+    )
+    summary = f"Iteration {iteration + 1} failed; see the server log for job {job_id}"
+
     _update_progress(
         job_id,
         {
             "type": "error",
             "iteration": iteration + 1,
-            "error": str(error),
+            "error": summary,
             "status": "failed",
         },
         context,
@@ -580,7 +624,7 @@ async def _handle_iteration_error(
     return {
         "job_id": job_id,
         "status": "failed",
-        "error": f"Iteration {iteration + 1} failed: {error}",
+        "error": summary,
         "timestamp": time.time(),
         "success": False,
     }
@@ -613,21 +657,26 @@ async def _attempt_coverage_improvement(
             "reason": "Coverage improvement module not available (removed in Phase 2)",
         }
 
-    except Exception as e:
+    except Exception:
+        # The exception text stays in the server log; the progress
+        # record is readable by the MCP client.
+        logger.exception("Coverage improvement failed for job %s", job_id)
+        summary = f"Coverage improvement failed; see the server log for job {job_id}"
+
         _update_progress(
             job_id,
             {
                 "type": "coverage_improvement",
                 "status": "failed",
-                "error": str(e),
-                "message": f"Coverage improvement failed: {e}",
+                "error": summary,
+                "message": summary,
             },
             context,
         )
 
         return {
             "status": "failed",
-            "error": str(e),
+            "error": summary,
             "fixes_applied": [],
             "files_modified": [],
         }

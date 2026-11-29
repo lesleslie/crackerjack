@@ -1,10 +1,13 @@
 import json
+import logging
 import typing as t
 
 from crackerjack.mcp.context import get_context
 
 from .error_analyzer import analyze_errors_with_caching
 from .workflow_executor import execute_crackerjack_workflow
+
+logger = logging.getLogger(__name__)
 
 
 def register_execution_tools(mcp_app: t.Any) -> None:
@@ -90,15 +93,23 @@ def _prepare_execution_kwargs(kwargs: dict[str, t.Any]) -> dict[str, t.Any]:
 
 
 def _handle_type_error(error: TypeError) -> str:
-    import traceback
+    """Classify an async-call failure without echoing the exception.
+
+    The response is readable by the MCP client, so it carries the
+    classification and nothing else. The exception text and the
+    traceback go to the server log.
+    """
     from datetime import UTC, datetime
 
     if "NoneType" in str(error) and "await" in str(error):
+        logger.exception("Async execution error in crackerjack_execute")
         return json.dumps(
             {
                 "status": "failed",
-                "error": f"Async execution error: A function returned None instead of an awaitable. {error}",
-                "traceback": traceback.format_exc(),
+                "error": (
+                    "Async execution error: a function returned None "
+                    "instead of an awaitable. See the server log."
+                ),
                 "timestamp": datetime.now(UTC).isoformat(),
             },
         )
@@ -106,15 +117,20 @@ def _handle_type_error(error: TypeError) -> str:
 
 
 def _handle_general_error(error: Exception) -> str:
-    import traceback
+    """Report a failure without echoing the exception.
+
+    The exception text and the traceback go to the server log; the
+    response carries a fixed summary, because the caller reads it.
+    """
     from datetime import UTC, datetime
+
+    logger.exception("crackerjack_execute failed")
 
     context = get_context()
     return json.dumps(
         {
             "status": "failed",
-            "error": f"Execution failed: {error}",
-            "traceback": traceback.format_exc(),
+            "error": "Execution failed; see the server log for details.",
             "timestamp": context.get_current_time()
             if context and hasattr(context, "get_current_time")
             else datetime.now(UTC).isoformat(),

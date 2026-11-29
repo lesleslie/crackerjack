@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from crackerjack.mcp.tools.core_tools import (
     create_task_with_subagent,
+    StageRequestError,
     _validate_stage_request,
     _parse_stage_args,
     _validate_stage_argument,
@@ -167,9 +168,11 @@ class TestParseStageArgs:
     def test_parses_valid_args_and_kwargs(self) -> None:
         """Test parsing valid args and kwargs.
 
-        The implementation returns the validated stage string early in the
-        happy path (its signature advertises ``tuple[str, dict] | str``),
-        so ``result`` is the stage string here, not a tuple.
+        The happy path returns the ``(stage, extra_kwargs)`` tuple the
+        signature advertises. It used to return the bare stage string,
+        because the validators reported a rejected request and an
+        accepted one as the same type -- so the tuple branch could
+        never be reached and the extra arguments were never read.
         """
         with patch("crackerjack.mcp.tools.core_tools.get_input_validator") as mock:
             validator = MagicMock()
@@ -184,10 +187,7 @@ class TestParseStageArgs:
 
             result = _parse_stage_args("tests", '{"dry_run": true}')
 
-            # Current implementation returns the stage string once the
-            # stage validation passes; the tuple branch is unreachable
-            # until the function is fixed. Accept the string form.
-            assert result == "tests"
+            assert result == ("tests", {"dry_run": True, "verbose": False})
 
     def test_returns_error_for_invalid_stage(self) -> None:
         """Test returns error string for invalid stage."""
@@ -205,14 +205,7 @@ class TestParseStageArgs:
             assert "error" in result
 
     def test_returns_error_for_invalid_json(self) -> None:
-        """Test returns error string for invalid JSON in kwargs.
-
-        The current implementation returns the stage string once the
-        stage validation passes (it never reaches the kwargs validator
-        in the happy path), so an invalid JSON kwargs payload cannot be
-        observed through ``_parse_stage_args`` alone. Validate the
-        kwargs validation contract through the lower-level helper.
-        """
+        """Test returns error string for invalid JSON in kwargs."""
         with patch("crackerjack.mcp.tools.core_tools.get_input_validator") as mock:
             validator = MagicMock()
             validator.validate_json_payload.return_value = MagicMock(
@@ -221,9 +214,7 @@ class TestParseStageArgs:
             )
             mock.return_value = validator
 
-            from crackerjack.mcp.tools.core_tools import _validate_kwargs_argument
-
-            result = _validate_kwargs_argument(validator, "not valid json")
+            result = _parse_stage_args("tests", "not valid json")
 
             assert isinstance(result, str)
             assert "error" in result
@@ -272,22 +263,22 @@ class TestValidateStageArgument:
             valid=True, sanitized_value="invalid_stage"
         )
 
-        result = _validate_stage_argument(validator, "invalid_stage")
+        with pytest.raises(StageRequestError) as excinfo:
+            _validate_stage_argument(validator, "invalid_stage")
 
-        assert isinstance(result, str)
-        assert "error" in result
+        assert "Invalid stage" in str(excinfo.value)
 
     def test_returns_error_for_sanitization_failure(self) -> None:
-        """Test returns error when sanitization fails."""
+        """Test raises when sanitization fails."""
         validator = MagicMock()
         validator.sanitizer.sanitize_string.return_value = MagicMock(
             valid=False, error_message="Invalid characters"
         )
 
-        result = _validate_stage_argument(validator, "bad@stage")
+        with pytest.raises(StageRequestError) as excinfo:
+            _validate_stage_argument(validator, "bad@stage")
 
-        assert isinstance(result, str)
-        assert "error" in result
+        assert "Invalid stage argument" in str(excinfo.value)
 
 
 class TestValidateKwargsArgument:
@@ -313,30 +304,29 @@ class TestValidateKwargsArgument:
         assert result == {"key": "value", "count": 42}
 
     def test_returns_error_for_invalid_json(self) -> None:
-        """Test returns error for invalid JSON."""
+        """Test raises for invalid JSON."""
         validator = MagicMock()
         validator.validate_json_payload.return_value = MagicMock(
             valid=False, error_message="Expecting property name"
         )
 
-        result = _validate_kwargs_argument(validator, "not json")
+        with pytest.raises(StageRequestError) as excinfo:
+            _validate_kwargs_argument(validator, "not json")
 
-        assert isinstance(result, str)
-        assert "error" in result
+        assert "Invalid JSON in kwargs" in str(excinfo.value)
 
     def test_returns_error_for_non_dict_json(self) -> None:
-        """Test returns error when JSON is not a dictionary."""
+        """Test raises when JSON is not a dictionary."""
         validator = MagicMock()
         validator.validate_json_payload.return_value = MagicMock(
             valid=True, sanitized_value=["array", "instead", "of", "dict"]
         )
 
-        result = _validate_kwargs_argument(validator, '["array"]')
+        with pytest.raises(StageRequestError) as excinfo:
+            _validate_kwargs_argument(validator, '["array"]')
 
-        assert isinstance(result, str)
-        assert "error" in result
         # Source message: "kwargs must be a JSON object, got list"
-        assert "json object" in result.lower()
+        assert "json object" in str(excinfo.value).lower()
 
 
 class TestAdaptedOptions:

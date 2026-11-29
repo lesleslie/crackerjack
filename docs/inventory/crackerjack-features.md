@@ -127,23 +127,31 @@ The payload reports `"success": true`. The mock is visible only in
 `analysis.status`, a field a caller is unlikely to check — the outer
 `success` is the one that gates.
 
-### N3 — `crackerjack_run_stage` is a permanent stub
+### N3 — `crackerjack_run_stage` was a permanent stub — FIXED 2026-11-28
 
 **Advertised via:** MCP tool.
-**Evidence:**
+**Was:**
 
 ```text
 crackerjack_run_stage
 {"error": "Workflow orchestration removed in Phase 2 (legacy runtime removal). Will be reimplemented in Phase 3 (Oneiric integration).", "success": false}
 ```
 
-The tool's own description says the same thing. It is registered, advertised
-in `tools/list`, and cannot run anything.
+The tool's own description said the same thing. It was registered, advertised
+in `tools/list`, and could not run anything.
 
-### N4 — the state manager is not available, and three tools depend on it
+**Now:** it starts the stage it names and returns a `job_id`, which
+`crackerjack_get_job_progress` reads. The cause of the sibling defect in
+N4 was shared: `MCPServerContext.initialize()` was never called, so the
+server had no progress directory and no state manager. The server now owns
+its context through a FastMCP lifespan. See
+`docs/decisions/2026-11-28-mcp-run-path-runs.md` and
+`tests/unit/mcp/test_run_path.py`.
+
+### N4 — the state manager was not available — FIXED 2026-11-28
 
 **Advertised via:** MCP tools.
-**Evidence:**
+**Was:**
 
 ```text
 crackerjack_get_stage_status
@@ -156,13 +164,29 @@ crackerjack_get_next_action
 {"recommended_action": "initialize", "reason": "No state manager available"}
 ```
 
-`get_next_action` is the worst of the three: it returns a *recommendation*
-derived from the absence of the state it is supposed to reason about. A caller
-gets a confident "run initialize first" and no indication that the tool has
-nothing to inspect.
+`get_next_action` was the worst of the three: it returned a *recommendation*
+derived from the absence of the state it was supposed to reason about. A
+caller got a confident "run initialize first" and no indication that the
+tool had nothing to inspect.
 
-**Owning plan:** none. `grep -rliE "state manager" docs/plans/` returns
-nothing. **Plan-coverage gap.**
+**Now** (measured live over MCP HTTP on 2026-11-28, after the context
+lifespan landed):
+
+```text
+crackerjack_get_stage_status
+{"stages": {"fast": "pending", "comprehensive": "pending", "tests": "pending", "cleaning": "pending"}, ...}
+
+crackerjack_get_next_action
+{"recommended_action": "run_stage", "parameters": {"stage": "fast"}, "reason": "Fast hooks not completed"}
+
+crackerjack_session_management
+{"status": "session_started", "action": "start"}
+```
+
+`StateManager.get_stage_status(stage)` was also missing — the tools called
+a method the class did not have, so wiring the state manager alone was not
+enough. The accessor is now on the class, and
+`tests/unit/mcp/test_run_path.py` pins the lifecycle.
 
 ### N5 — `crackerjack_result_store` dies on a closed event loop
 
@@ -374,10 +398,10 @@ can never succeed.
 |---|---|---|---|---|---|
 | `crackerjack_get_embeddings` | MCP tool | **NOT WORKING** | 30 distinct values in 384 dims; `embeddings.py:75` "ONNX session not implemented yet" | *none* | consolidate into the fleet embedding service |
 | `crackerjack_analyze` | MCP tool | **NOT WORKING** | `"status": "mock_success"`, `"summary": "… (mock)."` | *none* | consolidate into `crackerjack run` |
-| `crackerjack_run_stage` | MCP tool | **NOT WORKING** | `"error": "Workflow orchestration removed in Phase 2…"` | *none* (Oneiric migration plan is the nearest) | remove until Phase 3 |
-| `crackerjack_get_stage_status` | MCP tool | **NOT WORKING** | `{"error": "State manager not available"}` | *none* | remove or wire the state manager |
-| `crackerjack_session_management` | MCP tool | **NOT WORKING** | `{"error": "State manager not available"}` | *none* | remove or wire the state manager |
-| `crackerjack_get_next_action` | MCP tool | **NOT WORKING** | `"reason": "No state manager available"` | *none* | remove or wire the state manager |
+| `crackerjack_run_stage` | MCP tool | **WORKING** (2026-11-28) | returns a `job_id`; the stage runs in the server's project | *none* | fixed — see N3 |
+| `crackerjack_get_stage_status` | MCP tool | **WORKING** (2026-11-28) | `{"stages": {"fast": "pending", ...}}` | *none* | fixed — see N4 |
+| `crackerjack_session_management` | MCP tool | **WORKING** (2026-11-28) | `{"status": "session_started", "action": "start"}` | *none* | fixed — see N4 |
+| `crackerjack_get_next_action` | MCP tool | **WORKING** (2026-11-28) | `{"recommended_action": "run_stage", "parameters": {"stage": "fast"}}` | *none* | fixed — see N4 |
 | `crackerjack_result_store` | MCP tool | **NOT WORKING** | `Error: Event loop is closed` | *none* | fix the store |
 | `crackerjack_validate_claude_md` | MCP tool | **NOT WORKING** | `PosixPath is not JSON serializable` | *none* | fix the error path |
 | `crackerjack_get_symbol_info` | MCP tool | **NOT WORKING** | "not implemented yet" per its own description | `specs/2026-09-07-crackerjack-multi-language-design.md` | remove |

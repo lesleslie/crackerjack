@@ -153,5 +153,19 @@ test-results/
 # it fleet-wide instead of each repo rediscovering the gap.
 # Verified 2026-10-20: no tracked file under any data/ dir in akosha,
 # oneiric, mahavishnu, crackerjack, session-buddy or mcp-common.
+#
+# Superseded 2026-11-28: two of those repos DO now ship a tracked `data/`
+# subpackage -- crackerjack/data/ (the embedded agent schema) and
+# session_buddy/data/ (the intent detector's pattern file). The rule
+# binds the packaging build even though it does not bind the index:
+# hatchling applies the ignore patterns without consulting git's index,
+# so a tracked file under data/ is dropped from the wheel and the
+# installed package cannot read it. The shared rule stays, because it is
+# what keeps akosha's runtime databases out of the index; a repo that
+# ships package data negates it LOCALLY, outside this block, so the
+# sync does not overwrite it:
+#
+#     !crackerjack/data/       # in crackerjack/.gitignore
+#     !session_buddy/data/     # in session-buddy/.gitignore
 data/
 # <<< bodai-shared-gitignore <<<

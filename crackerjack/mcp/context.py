@@ -145,6 +145,38 @@ class MCPServerConfig:
             self.cache_dir = SecurePathValidator.validate_safe_path(self.cache_dir)
 
 
+def resolve_project_directory(project_root: Path, working_dir: str) -> Path:
+    """Resolve a requested working directory, keeping it inside the project.
+
+    The MCP client must not be able to point a stage at an arbitrary
+    directory on disk. The quality gates mutate files -- ``ruff --fix``
+    rewrites sources, ``mdformat`` rewrites documents -- so an unbounded
+    path is an unbounded write capability.
+
+    A relative path is taken as relative to ``project_root``. An
+    absolute path must already be inside it. ``resolve()`` follows
+    symlinks before the containment check, so a symlink that points out
+    of the project is rejected too.
+
+    Raises ``ValueError`` when the directory falls outside the project.
+    """
+    root = project_root.resolve()
+    candidate = Path(working_dir)
+    if not candidate.is_absolute():
+        candidate = root / candidate
+
+    resolved = candidate.resolve()
+    if resolved != root and not resolved.is_relative_to(root):
+        msg = (
+            f"Working directory {working_dir!r} is outside the server's "
+            f"project ({root}). The MCP server runs the quality gates "
+            "inside its own project only."
+        )
+        raise ValueError(msg)
+
+    return resolved
+
+
 class MCPServerContext:
     def __init__(self, config: MCPServerConfig) -> None:
         self.config = config
@@ -259,13 +291,18 @@ class MCPServerContext:
 
     def _setup_console(self) -> None:
         if self.config.stdio_mode:
-            io.StringIO()
-            self.console = Console()
+            # STDIO transport owns stdout for JSON-RPC frames, so the
+            # console must not write there. The buffer is kept alive by
+            # the Console itself.
+            self.console = Console(file=io.StringIO())
         else:
             self.console = Console()
 
     def _setup_directories(self) -> None:
-        self.progress_dir.mkdir(exist_ok=True)
+        # ``parents=True`` because the configured progress dir may sit
+        # under a directory that does not exist yet; without it the
+        # mkdir raises and the whole context init fails.
+        self.progress_dir.mkdir(parents=True, exist_ok=True)
 
     async def _initialize_components(self) -> None:
         self.cli_runner = None
@@ -361,6 +398,13 @@ class MCPServerContext:
             f"job-{job_id}.json",
         )
 
+    def resolve_project_path(self, working_dir: str) -> Path:
+        """Resolve a requested working directory inside this server's project.
+
+        See :func:`resolve_project_directory` for the containment rule.
+        """
+        return resolve_project_directory(self.config.project_path, working_dir)
+
     async def schedule_state_save(
         self,
         save_id: str,
@@ -424,6 +468,16 @@ def get_context() -> MCPServerContext:
         raise RuntimeError(
             msg,
         )
+    return _global_context
+
+
+def get_context_or_none() -> MCPServerContext | None:
+    """Return the active context, or ``None`` when none is installed.
+
+    ``get_context`` raises when the context is missing. Lifecycle code
+    that may run before a context exists -- the server lifespan, for one
+    -- needs to ask without raising.
+    """
     return _global_context
 
 

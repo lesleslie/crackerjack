@@ -148,6 +148,19 @@ class StateManager:
             return None
         return self.session_state.stages[stage]
 
+    def get_stage_status(self, stage: str) -> str:
+        """The status of one stage, as a plain string.
+
+        A stage that has not run in this session reads ``pending``. The
+        monitoring tools compare the result against the literal stage
+        names (``"completed"``, ``"failed"``), so the value is returned
+        as a ``str`` rather than as the enum member.
+        """
+        stage_result = self._get_stage_result(stage)
+        if stage_result is None:
+            return str(StageStatus.PENDING.value)
+        return str(stage_result.status.value)
+
     def _update_stage_completion(self, stage_result: StageResult) -> None:
         stage_result.status = StageStatus.COMPLETED
         stage_result.end_time = time.time()

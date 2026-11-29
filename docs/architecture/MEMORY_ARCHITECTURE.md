@@ -564,15 +564,14 @@ named `crackerjack_run` or `run_crackerjack`. The actual surface has
 **two** sibling tools:
 
 - `execute_crackerjack(args, kwargs)` — full multi-stage workflow (returns a `job_id`; the workflow runs as a background asyncio task via `asyncio.create_task` in `crackerjack/mcp/tools/workflow_executor.py::execute_crackerjack_workflow`).
-- `run_crackerjack_stage(args, kwargs)` — single stage (`fast | comprehensive | tests | cleaning | init`) from the legacy `core_tools.py:336-346`. **As of 2026-07, this tool returns `{"error": "Workflow orchestration removed in Phase 2 (legacy runtime removal). Will be reimplemented in Phase 3 (Oneiric integration).", "success": false}`** — i.e., it is currently a stub awaiting Oneiric wiring. See [Contract 5.10](#contract-510--run_crackerjack_stage-is-currently-a-phase-2-removal-stub).
+- `run_crackerjack_stage(args, kwargs)` — single stage (`fast | comprehensive | tests | cleaning | init`) from `core_tools.py`. **As of 2026-11-28 this tool runs the stage it names** and returns a `job_id`, the same shape `execute_crackerjack` uses. See [Contract 5.10](#contract-510--run_crackerjack_stage-runs-one-stage).
 
 **Contract**: A single canonical entry point `mcp__crackerjack__execute_crackerjack`
 returns a `job_id`; consumers poll `crackerjack_get_job_progress(job_id)` for
-status. `run_crackerjack_stage` MUST NOT be called for production
-workflows until Phase 3 lands.
+status. `run_crackerjack_stage` runs one stage, not the whole workflow.
 
 **Regression test**:
-`tests/test_mcp_core_tools.py::test_run_crackerjack_stage_legacy_stub`
+`tests/unit/mcp/test_run_path.py::TestRunStage`
 pins the Phase-2 stub return value. Add
 `test_execute_crackerjack_returns_job_id` that asserts the success path
 once the Phase 2 cleanup is fully documented.
@@ -732,23 +731,26 @@ and `crackerjack_find_usages`.
 this. The contract is "tool returns `status: not_implemented` for
 the foreseeable future".
 
-### Contract 5.10 — `run_crackerjack_stage` is currently a Phase-2 removal stub
+### Contract 5.10 — `run_crackerjack_stage` runs one stage
 
-**Bug**: `crackerjack/mcp/tools/core_tools.py:run_crackerjack_stage`
-returns `{"error": "Workflow orchestration removed in Phase 2 (legacy runtime removal). Will be reimplemented in Phase 3 (Oneiric integration).", "success": false}` — i.e., the tool is a no-op
-pending Phase 3 Oneiric integration. Production workflows MUST
-use `execute_crackerjack`, not `run_crackerjack_stage`.
+**History**: `crackerjack/mcp/tools/core_tools.py:run_crackerjack_stage`
+returned `{"error": "Workflow orchestration removed in Phase 2 (legacy runtime removal). Will be reimplemented in Phase 3 (Oneiric integration).", "success": false}` — the tool was a
+no-op, reported with `isError: false`, so a caller reading only the MCP
+envelope saw a successful call carrying a failure payload. It was fixed
+on 2026-11-28; the tool now runs the stage it names.
 
-**Contract**: A future Phase 3 release MUST re-implement
-`run_crackerjack_stage` against the Oneiric `RuntimeOrchestrator`
-(parallel to `execute_crackerjack_workflow` in
-`crackerjack/mcp/tools/workflow_executor.py`). Until that lands,
-callers MUST NOT rely on the tool.
+**Contract**: `run_crackerjack_stage` starts **one** stage
+(`fast | comprehensive | tests | cleaning | init`) as a background job and
+returns its `job_id`, the same shape `execute_crackerjack` uses; consumers
+poll `crackerjack_get_job_progress(job_id)` for the status and the
+message. The stage runs against the server's own project: a
+`working_directory` outside it is refused, because the quality gates
+mutate files. The whole workflow is still `execute_crackerjack`.
 
 **Regression test**:
-`tests/test_mcp_core_tools.py::test_run_crackerjack_stage_returns_phase2_stub_error`
-pins the behavior. Add `test_run_crackerjack_stage_executes_via_oneiric`
-when the Phase 3 wiring lands.
+`tests/unit/mcp/test_run_path.py::TestRunStage` pins the tool body, and
+`tests/unit/mcp/test_run_path.py::TestRunToolBoundaries` pins the
+directory boundary and the summary-only progress record.
 
 ### General contract test policy
 

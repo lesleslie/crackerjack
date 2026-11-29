@@ -168,7 +168,10 @@ class TestHandleTypeError:
         out = json.loads(result)
         assert out["status"] == "failed"
         assert "Async execution error" in out["error"]
-        assert "traceback" in out
+        # The response is read by the MCP client: the traceback and the
+        # exception text stay in the server log.
+        assert "traceback" not in out
+        assert "NoneType" not in out["error"]
 
     def test_other_type_error_reraised(self) -> None:
         with pytest.raises(TypeError):
@@ -191,9 +194,11 @@ class TestHandleGeneralError:
                 execution_tools._handle_general_error(RuntimeError("boom")),
             )
         assert out["status"] == "failed"
-        assert "boom" in out["error"]
         assert out["timestamp"] == "2026-01-01T00:00:00"
-        assert "traceback" in out
+        # The response is read by the MCP client: the traceback and the
+        # exception text stay in the server log.
+        assert "traceback" not in out
+        assert "boom" not in out["error"]
 
     def test_falls_back_to_now(self) -> None:
         ctx = MagicMock(spec=[])  # no get_current_time
@@ -462,7 +467,10 @@ class TestExecuteCrackerjackTool:
         ):
             out = json.loads(_run(tool("", "{}")))
         assert out["status"] == "failed"
-        assert "boom" in out["error"]
+        # The response is read by the MCP client: the exception text and
+        # the traceback stay in the server log.
+        assert "boom" not in out["error"]
+        assert "traceback" not in out
 
 
 @pytest.mark.unit

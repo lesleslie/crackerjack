@@ -1,13 +1,26 @@
+import asyncio
+import json
+import logging
 import typing as t
+import uuid
+from pathlib import Path
 
 from crackerjack.config import CrackerjackSettings
 from crackerjack.core.workflow_orchestrator import WorkflowPipeline
-from crackerjack.mcp.context import MCPServerContext, get_context
+from crackerjack.mcp.context import (
+    MCPServerContext,
+    get_context_or_none,
+    resolve_project_directory,
+)
 from crackerjack.mcp.rate_limiter import RateLimitMiddleware
 from crackerjack.services.input_validator import (
     SecureInputValidator,
     get_input_validator,
 )
+
+from .progress_tools import _update_progress
+
+logger = logging.getLogger(__name__)
 
 
 async def create_task_with_subagent(
@@ -85,40 +98,66 @@ async def _validate_stage_request(
     return None
 
 
+class StageRequestError(ValueError):
+    """The stage request could not be parsed.
+
+    The argument validators used to return the stage name and the error
+    message as the same type -- both ``str`` -- so a caller could not
+    tell an accepted request from a rejected one. The happy path in
+    ``_parse_stage_args`` was therefore unreachable: every valid request
+    was answered with the bare stage name and the extra keyword
+    arguments were never read.
+
+    Raising keeps the two outcomes apart. ``_parse_stage_args`` catches
+    this and turns it into the JSON error the tool returns.
+    """
+
+
 def _parse_stage_args(args: str, kwargs: str) -> tuple[str, dict[str, t.Any]] | str:
+    """Parse the stage selector and the extra keyword arguments.
+
+    Returns ``(stage, extra_kwargs)`` when the request is accepted, or a
+    JSON error string when it is not.
+    """
     try:
         validator = get_input_validator()
 
-        stage_validation = _validate_stage_argument(validator, args)
-        if isinstance(stage_validation, str):
-            return stage_validation
-        stage = stage_validation
-
-        kwargs_validation = _validate_kwargs_argument(validator, kwargs)
-        if isinstance(kwargs_validation, str):
-            return kwargs_validation
-        extra_kwargs = kwargs_validation
+        stage = _validate_stage_argument(validator, args)
+        extra_kwargs = _validate_kwargs_argument(validator, kwargs)
 
         return stage, extra_kwargs
 
+    except StageRequestError as e:
+        # json.dumps, not an f-string: the sanitizer's message can carry
+        # a quote, and an interpolated one would emit invalid JSON.
+        return json.dumps({"error": str(e), "success": False})
     except Exception as e:
-        return f'{{"error": "Stage argument parsing failed: {e}", "success": false}}'
+        return json.dumps(
+            {"error": f"Stage argument parsing failed: {e}", "success": False},
+        )
 
 
 def _validate_stage_argument(validator: SecureInputValidator, args: str) -> str:
+    """Return the validated stage name.
+
+    Raises :class:`StageRequestError` when the argument is not one of
+    the runnable stages.
+    """
     stage_result = validator.sanitizer.sanitize_string(
         args.strip(),
         max_length=50,
         strict_alphanumeric=True,
     )
     if not stage_result.valid:
-        return f'{{"error": "Invalid stage argument: {stage_result.error_message}", "success": false}}'
+        msg = f"Invalid stage argument: {stage_result.error_message}"
+        raise StageRequestError(msg)
 
     stage: str = str(stage_result.sanitized_value).lower()
     valid_stages = {"fast", "comprehensive", "tests", "cleaning", "init"}
 
     if stage not in valid_stages:
-        return f'{{"error": "Invalid stage: {stage}. Valid stages: {valid_stages}", "success": false}}'
+        msg = f"Invalid stage: {stage}. Valid stages: {valid_stages}"
+        raise StageRequestError(msg)
 
     return stage
 
@@ -126,27 +165,42 @@ def _validate_stage_argument(validator: SecureInputValidator, args: str) -> str:
 def _validate_kwargs_argument(
     validator: SecureInputValidator,
     kwargs: str,
-) -> dict[str, t.Any] | str:
-    extra_kwargs: dict[str, t.Any] = {}
+) -> dict[str, t.Any]:
+    """Return the validated extra keyword arguments.
+
+    Raises :class:`StageRequestError` when the payload is not a JSON
+    object.
+    """
     if not kwargs.strip():
-        return extra_kwargs
+        return {}
 
     kwargs_result = validator.validate_json_payload(kwargs.strip())
     if not kwargs_result.valid:
-        return f'{{"error": "Invalid JSON in kwargs: {kwargs_result.error_message}", "success": false}}'
+        msg = f"Invalid JSON in kwargs: {kwargs_result.error_message}"
+        raise StageRequestError(msg)
 
     extra_kwargs = kwargs_result.sanitized_value
 
     if not isinstance(extra_kwargs, dict):
-        return f'{{"error": "kwargs must be a JSON object, got {type(extra_kwargs).__name__}", "success": false}}'
+        msg = f"kwargs must be a JSON object, got {type(extra_kwargs).__name__}"
+        raise StageRequestError(msg)
 
     return extra_kwargs
 
 
-def _configure_stage_options(stage: str) -> CrackerjackSettings:
-    from crackerjack.config import load_settings
+def _configure_stage_options(
+    stage: str,
+    project_root: Path | None = None,
+) -> CrackerjackSettings:
+    from crackerjack.config import load_settings, load_settings_for_project
 
-    base_settings = load_settings(CrackerjackSettings)
+    if project_root is not None:
+        # The stage runs against another project, so the settings have
+        # to be anchored there -- the one-pass CWD load would read the
+        # *server's* project instead.
+        base_settings = load_settings_for_project(project_root, CrackerjackSettings)
+    else:
+        base_settings = load_settings(CrackerjackSettings)
 
     settings_dict = base_settings.model_dump()
 
@@ -332,15 +386,182 @@ def _execute_init_stage(orchestrator: WorkflowPipeline) -> bool:
         return False
 
 
+async def execute_crackerjack_stage(
+    stage: str,
+    kwargs: dict[str, t.Any],
+) -> dict[str, t.Any]:
+    """Start one named stage as a background job.
+
+    The stage runs in its own task so a long stage -- the test phase can
+    take minutes -- does not have to finish inside one MCP call. The
+    returned job id is the handle ``crackerjack_get_job_progress`` reads.
+
+    Returns the job envelope; the stage's own outcome is reported
+    through the progress file.
+    """
+    job_id = uuid.uuid4().hex
+    context = get_context_or_none()
+
+    _update_progress(
+        job_id,
+        {
+            "status": "started",
+            "type": stage,
+            "message": f"Stage {stage} started",
+        },
+        context,
+        1,
+        1,
+        0,
+        stage,
+        0,
+        f"Stage {stage} started",
+    )
+
+    asyncio.create_task(_run_stage_in_background(job_id, stage, kwargs, context))
+
+    return {
+        "job_id": job_id,
+        "status": "running",
+        "stage": stage,
+        "message": (
+            f"Stage {stage} started. Use "
+            "crackerjack_get_job_progress(job_id) to monitor progress."
+        ),
+    }
+
+
+async def _run_stage_in_background(
+    job_id: str,
+    stage: str,
+    kwargs: dict[str, t.Any],
+    context: t.Any,
+) -> None:
+    try:
+        result = await _execute_stage_job(job_id, stage, kwargs, context)
+        status = result.get("status", "completed")
+        # The progress record keeps a summary, not the internals: the
+        # stage's own outcome goes in the message, and the detail stays
+        # in the server log.
+        detail = str(result.get("error") or f"Stage {stage} {status}")
+        _update_progress(
+            job_id,
+            {
+                "status": status,
+                "type": stage,
+                "message": detail,
+                "final": True,
+            },
+            context,
+            1,
+            1,
+            100,
+            stage,
+            100,
+            detail,
+        )
+    except Exception:
+        # The detail stays in the server log. The progress record is
+        # readable by the MCP client, so it carries a fixed summary and
+        # the job id -- enough to correlate with the log -- rather than
+        # the text of an exception the server did not write.
+        logger.exception("Stage %s failed for job %s", stage, job_id)
+        summary = f"Stage {stage} failed; see the server log for job {job_id}"
+
+        _update_progress(
+            job_id,
+            {
+                "status": "failed",
+                "type": stage,
+                "error": summary,
+                "job_id": job_id,
+                "final": True,
+            },
+            context,
+            1,
+            1,
+            -1,
+            stage,
+            -1,
+            summary,
+        )
+
+
+def _resolve_project_root(working_dir: str, context: t.Any) -> Path:
+    """Resolve the working directory inside the server's project.
+
+    The quality gates mutate files, so the client must not be able to
+    aim them at an arbitrary directory. See
+    ``crackerjack.mcp.context.resolve_project_directory``.
+    """
+    if context is not None:
+        return context.resolve_project_path(working_dir)
+    return resolve_project_directory(Path.cwd(), working_dir)
+
+
+async def _execute_stage_job(
+    job_id: str,
+    stage: str,
+    kwargs: dict[str, t.Any],
+    context: t.Any,
+) -> dict[str, t.Any]:
+    working_dir = kwargs.get("working_directory", ".")
+
+    try:
+        project_root = _resolve_project_root(working_dir, context)
+    except ValueError as e:
+        return {
+            "status": "failed",
+            "stage": stage,
+            "job_id": job_id,
+            "error": str(e),
+        }
+
+    if not project_root.is_dir():
+        return {
+            "status": "failed",
+            "stage": stage,
+            "job_id": job_id,
+            "error": f"Working directory does not exist: {working_dir}",
+        }
+
+    _update_progress(
+        job_id,
+        {
+            "type": stage,
+            "status": "running",
+            "message": f"Running stage {stage}",
+        },
+        context,
+    )
+
+    settings = _configure_stage_options(stage, project_root)
+    orchestrator = WorkflowPipeline(pkg_path=project_root)
+
+    if stage == "init":
+        success = _execute_init_stage(orchestrator)
+    else:
+        success = await _execute_stage(orchestrator, stage, settings)
+
+    return {
+        "status": "completed" if success else "failed",
+        "stage": stage,
+        "success": success,
+        "job_id": job_id,
+        "working_directory": str(project_root),
+    }
+
+
 def register_core_tools(mcp_app: t.Any) -> None:
     @mcp_app.tool(name="crackerjack_run_stage")
     async def run_crackerjack_stage(args: str, kwargs: str) -> str:
         """Run a named Crackerjack quality stage through the MCP server.
 
-        Validates the request against the server context and the rate
-        limiter, then reports that workflow orchestration was removed in
-        Phase 2 (the runtime is slated to return with the Oneiric
-        integration).
+        Starts the stage as a background job and returns its job id, so a
+        long stage -- the test phase can take minutes -- does not have to
+        finish inside a single MCP call. Poll
+        ``crackerjack_get_job_progress`` with the returned id for the
+        status, the stage and the result.
 
         Parameters
         ----------
@@ -349,21 +570,29 @@ def register_core_tools(mcp_app: t.Any) -> None:
             ``cleaning`` or ``init``.
         kwargs
             JSON object string of extra keyword arguments for the stage.
+            ``working_directory`` selects the project to run in and
+            defaults to the server's working directory.
 
         Returns
         -------
         str
-            JSON string carrying ``success`` and ``error`` keys. The
-            stage is not executed while the runtime remains removed.
+            JSON string carrying ``job_id``, ``status`` and ``stage``, or
+            an ``error`` when the request was not accepted.
         """
-        context = get_context()
+        context = get_context_or_none()
         rate_limiter = context.rate_limiter if context else None
 
         validation_error = await _validate_stage_request(context, rate_limiter)
         if validation_error:
             return validation_error
 
-        return '{"error": "Workflow orchestration removed in Phase 2 (legacy runtime removal). Will be reimplemented in Phase 3 (Oneiric integration).", "success": false}'
+        parsed = _parse_stage_args(args, kwargs)
+        if isinstance(parsed, str):
+            return parsed
+        stage, extra_kwargs = parsed
+
+        job = await execute_crackerjack_stage(stage, extra_kwargs)
+        return json.dumps(job, indent=2)
 
 
 def _get_error_patterns() -> list[tuple[str, str]]:

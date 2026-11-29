@@ -32,6 +32,18 @@ def _consume_background_coro(  # req: REQ-GREENBASE-003
     return MagicMock()  # req: REQ-GREENBASE-003
 
 
+def _context_for(project_path: t.Any) -> MagicMock:
+    """A context whose project root is ``project_path``.
+
+    The quality gates mutate files, so the run tools stay inside the
+    server's own project. The tests need a context that says where that
+    project is, or the containment check refuses every path they pass.
+    """
+    context = MagicMock()
+    context.config.project_path = project_path
+    return context
+
+
 class TestExecuteCrackerjackWorkflow:
     """Tests for execute_crackerjack_workflow function."""
 
@@ -57,8 +69,13 @@ class TestExecuteCrackerjackWorkflow:
             assert "message" in result
 
     @pytest.mark.asyncio
-    async def test_job_id_is_short_uuid(self) -> None:
-        """Test job_id is a short UUID format."""
+    async def test_job_id_is_a_full_uuid(self) -> None:
+        """The job id is a full 128-bit UUID.
+
+        It is the caller's only handle on the run, so it has to be
+        unguessable: eight hex characters is 32 bits, short enough to
+        enumerate.
+        """
         with patch("crackerjack.mcp.tools.workflow_executor.get_context") as mock_ctx, \
              patch("crackerjack.mcp.tools.workflow_executor._update_progress"), \
              patch("asyncio.create_task") as mock_task:
@@ -72,7 +89,9 @@ class TestExecuteCrackerjackWorkflow:
                 kwargs={},
             )
 
-            assert len(result["job_id"]) == 8
+            job_id = result["job_id"]
+            assert len(job_id) == 32
+            assert all(char in "0123456789abcdef" for char in job_id)
 
     @pytest.mark.asyncio
     async def test_creates_background_task(self) -> None:
@@ -94,9 +113,9 @@ class TestInitializeExecution:
     """Tests for _initialize_execution function."""
 
     @pytest.mark.asyncio
-    async def test_returns_failed_for_nonexistent_directory(self) -> None:
+    async def test_returns_failed_for_nonexistent_directory(self, tmp_path) -> None:
         """Test initialization fails for non-existent working directory."""
-        context = MagicMock()
+        context = _context_for(tmp_path)
 
         # ``_update_progress`` looks up its own context via
         # ``get_context()`` from the MCP context module; provide a
@@ -109,7 +128,7 @@ class TestInitializeExecution:
             result = await _initialize_execution(
                 job_id="test123",
                 args="test",
-                kwargs={"working_directory": "/nonexistent/path/xyz"},
+                kwargs={"working_directory": str(tmp_path / "no-such-dir")},
                 context=context,
             )
 
@@ -118,9 +137,37 @@ class TestInitializeExecution:
         assert "does not exist" in result["error"]
 
     @pytest.mark.asyncio
+    async def test_returns_failed_for_a_directory_outside_the_project(
+        self,
+        tmp_path,
+    ) -> None:
+        """A working directory outside the server's project is refused.
+
+        The quality gates mutate files -- ``ruff --fix`` rewrites
+        sources -- so the run tools must not be aimed at an arbitrary
+        directory.
+        """
+        context = _context_for(tmp_path)
+
+        with patch(
+            "crackerjack.mcp.context.get_context", return_value=context
+        ), patch(
+            "crackerjack.mcp.tools.workflow_executor._update_progress"
+        ):
+            result = await _initialize_execution(
+                job_id="test123",
+                args="test",
+                kwargs={"working_directory": str(tmp_path.parent)},
+                context=context,
+            )
+
+        assert result["status"] == "failed"
+        assert "outside the server's project" in result["error"]
+
+    @pytest.mark.asyncio
     async def test_returns_success_for_valid_directory(self, tmp_path) -> None:
         """Test initialization succeeds for valid directory."""
-        context = MagicMock()
+        context = _context_for(tmp_path)
 
         # Provide a mock MCP context so ``_update_progress`` doesn't try
         # to look up the global one.
@@ -427,13 +474,17 @@ class TestExecuteCrackerjackBackground:
 
     @pytest.mark.asyncio
     async def test_updates_progress_on_failure(self) -> None:
-        """Test updates progress with error on failure."""
+        """Test updates progress with a summary on failure.
+
+        The progress record is readable by the MCP client, so it
+        carries a fixed summary and the job id -- enough to find the
+        entry in the server log -- rather than the text of an exception
+        the server did not write.
+        """
         with patch("crackerjack.mcp.tools.workflow_executor._execute_crackerjack_sync") as mock_sync, \
-             patch("crackerjack.mcp.tools.workflow_executor._update_progress") as mock_update, \
-             patch("traceback.format_exc") as mock_traceback:
+             patch("crackerjack.mcp.tools.workflow_executor._update_progress") as mock_update:
 
             mock_sync.side_effect = RuntimeError("Test error")
-            mock_traceback.return_value = "traceback string"
 
             context = MagicMock()
             await _execute_crackerjack_background("job123", "test", {}, context)
@@ -442,4 +493,6 @@ class TestExecuteCrackerjackBackground:
             call_args = mock_update.call_args
             progress_data = call_args[0][1]
             assert progress_data.get("status") == "failed"
-            assert "Test error" in progress_data.get("error", "")
+            assert "job123" in progress_data.get("error", "")
+            assert "Test error" not in progress_data.get("error", "")
+            assert "traceback" not in progress_data

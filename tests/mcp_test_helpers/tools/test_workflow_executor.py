@@ -24,6 +24,18 @@ def _run(coro: t.Any) -> t.Any:
     return asyncio.run(coro)
 
 
+def _context_for(project_path: Path) -> t.Any:
+    """A context whose project root is ``project_path``.
+
+    The run tools stay inside the server's own project -- the quality
+    gates mutate files -- so the tests need a context that says where
+    that project is.
+    """
+    context = MagicMock()
+    context.config.project_path = project_path
+    return context
+
+
 # ─── _create_workflow_options ───────────────────────────────────────────────
 
 
@@ -216,23 +228,46 @@ class TestInitializeExecution:
     def test_working_dir_exists(self, tmp_path: Path) -> None:
         out = _run(
             workflow_executor._initialize_execution(
-                "j1", "", {}, None,
-                working_dir_override=str(tmp_path),
-            ) if False else workflow_executor._initialize_execution(
-                "j1", "", {"working_directory": str(tmp_path)}, None,
+                "j1",
+                "",
+                {"working_directory": str(tmp_path)},
+                _context_for(tmp_path),
             ),
         )
         assert out["status"] == "initialized"
         assert out["working_dir"] == tmp_path.absolute()
 
-    def test_working_dir_missing(self) -> None:
+    def test_working_dir_missing(self, tmp_path: Path) -> None:
         out = _run(
             workflow_executor._initialize_execution(
-                "j1", "", {"working_directory": "/no/such/path/x9z"}, None,
+                "j1",
+                "",
+                {"working_directory": str(tmp_path / "no-such-dir")},
+                _context_for(tmp_path),
             ),
         )
         assert out["status"] == "failed"
         assert "does not exist" in out["error"]
+
+    def test_working_dir_outside_the_project_is_refused(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """The quality gates mutate files, so they stay in the project.
+
+        A path outside the server's own project is refused rather than
+        run.
+        """
+        out = _run(
+            workflow_executor._initialize_execution(
+                "j1",
+                "",
+                {"working_directory": str(tmp_path.parent)},
+                _context_for(tmp_path),
+            ),
+        )
+        assert out["status"] == "failed"
+        assert "outside the server's project" in out["error"]
 
 
 # ─── _setup_orchestrator ───────────────────────────────────────────────────
@@ -283,7 +318,11 @@ class TestSetupOrchestrator:
                 ),
             )
         assert out["status"] == "failed"
-        assert "Failed to create orchestrator" in out["error"]
+        assert "Failed to create the orchestrator" in out["error"]
+        # The record is read by the MCP client: the exception text and
+        # the traceback stay in the server log.
+        assert "boom" not in out["error"]
+        assert "traceback" not in out
 
 
 # ─── _create_advanced_orchestrator / _create_standard_orchestrator ─────────
@@ -389,6 +428,9 @@ class TestHandleIterationError:
         assert out["status"] == "failed"
         assert out["success"] is False
         assert "Iteration 3 failed" in out["error"]
+        # The record is read by the MCP client: the exception text
+        # stays in the server log.
+        assert "boom" not in out["error"]
 
 
 # ─── _attempt_coverage_improvement ─────────────────────────────────────────

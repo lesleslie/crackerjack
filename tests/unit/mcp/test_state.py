@@ -648,3 +648,48 @@ class TestStateManagerPersistence:
         loaded = new_manager._load_state()
 
         assert loaded is True
+
+
+@pytest.mark.unit
+class TestStateManagerStageStatus:
+    """The stage-status accessor the monitoring tools read.
+
+    ``crackerjack_get_stage_status`` and ``crackerjack_get_next_action``
+    call ``get_stage_status`` on the state manager. The method was
+    missing, so those tools failed one layer below the "State manager
+    not available" they used to report -- and the recommendation
+    ``get_next_action`` returned was derived from the absence of the
+    state it was meant to reason about.
+    """
+
+    def test_a_stage_that_has_not_run_reads_pending(self, tmp_path) -> None:
+        """An unknown stage is pending, not an error."""
+        manager = StateManager(state_dir=tmp_path)
+
+        assert manager.get_stage_status("fast") == "pending"
+
+    async def test_a_running_stage_reads_running(self, tmp_path) -> None:
+        """A started stage reports running."""
+        manager = StateManager(state_dir=tmp_path)
+
+        await manager.start_stage("fast")
+
+        assert manager.get_stage_status("fast") == "running"
+
+    async def test_a_completed_stage_reads_completed(self, tmp_path) -> None:
+        """A finished stage reports completed."""
+        manager = StateManager(state_dir=tmp_path)
+
+        await manager.start_stage("fast")
+        await manager.complete_stage("fast")
+
+        assert manager.get_stage_status("fast") == "completed"
+
+    async def test_a_failed_stage_reads_failed(self, tmp_path) -> None:
+        """A failed stage reports failed."""
+        manager = StateManager(state_dir=tmp_path)
+
+        await manager.start_stage("tests")
+        await manager.fail_stage("tests", "the suite exploded")
+
+        assert manager.get_stage_status("tests") == "failed"

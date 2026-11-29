@@ -93,7 +93,7 @@ ______________________________________________________________________
 
 | Tool | Signature | Description |
 |---|---|---|
-| `run_crackerjack_stage(args: str, kwargs: str) -> str` | Legacy stage runner. | **STUB.** Returns `{"error": "Workflow orchestration removed in Phase 2 (legacy runtime removal). Will be reimplemented in Phase 3 (Oneiric integration).", "success": false}`. Kept for backward compatibility; full reimplementation deferred to Phase 3. |
+| `run_crackerjack_stage(args: str, kwargs: str) -> str` | Single stage runner (`fast \| comprehensive \| tests \| cleaning \| init`). | Starts the stage as a background job and returns its `job_id`; poll `crackerjack_get_job_progress(job_id)` for the status and the message. The stage runs against the server's own project — a `working_directory` outside it is refused. |
 
 ### 3.2 `execution_tools` (`execution_tools.py`) — STANDARD+
 

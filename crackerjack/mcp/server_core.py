@@ -4,7 +4,7 @@ import signal
 import sys
 import time
 import typing as t
-from contextlib import suppress
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from importlib.metadata import version as pkg_version
 from pathlib import Path
@@ -57,6 +57,7 @@ from .context import (
     MCPServerConfig,
     MCPServerContext,
     clear_context,
+    get_context_or_none,
     set_context,
 )
 from .oneiric_runtime import report_runtime_to_oneiric
@@ -128,6 +129,66 @@ def _validate_job_id(job_id: str) -> bool:
     return is_valid_job_id(job_id)
 
 
+@asynccontextmanager
+async def _server_lifespan(app: t.Any) -> t.AsyncGenerator[None]:
+    """Own the MCP server context for the lifetime of the server.
+
+    ``MCPServerContext.initialize()`` is what creates the progress
+    directory, the state manager, the error cache and the rate limiter.
+    Before this lifespan existed, nothing called it: the progress
+    directory was never created, so every progress write raised
+    ``FileNotFoundError`` inside ``_update_progress`` -- which swallows
+    the exception -- and ``crackerjack_execute`` handed back job ids
+    that ``crackerjack_get_job_progress`` then reported as "not found".
+    The context was also left without a state manager, so
+    ``crackerjack_session_management`` answered "State manager not
+    available", and without a rate limiter, so no request was ever
+    rate limited.
+
+    A failed init must not take the server down: the tools that need
+    the context report the failure themselves, and ``/health`` keeps
+    answering.
+    """
+    context = get_context_or_none()
+    if context is None:
+        yield
+        return
+
+    try:
+        await context.initialize()
+    except Exception as exc:
+        console.print(f"[yellow]Warning: MCP context init failed: {exc}[/yellow]")
+        yield
+        return
+
+    try:
+        yield
+    finally:
+        await context.shutdown()
+
+
+def _build_fastmcp_app() -> t.Any:
+    """Build the FastMCP app with the server's lifespan attached.
+
+    The lifespan is what initialises the MCP server context -- without it
+    the progress directory is never created and every progress write
+    fails. See ``_server_lifespan``.
+    """
+    if FastMCP is None:
+        # The import is guarded, so this is reachable only when
+        # fastmcp is not installed. Callers check MCP_AVAILABLE before
+        # reaching here; the guard makes that explicit for the type
+        # checker and for a direct call.
+        msg = "fastmcp is not installed; the MCP server cannot start"
+        raise RuntimeError(msg)
+
+    return FastMCP(
+        "crackerjack-mcp-server",
+        version=__version__,
+        lifespan=_server_lifespan,
+    )
+
+
 async def create_mcp_server(config: dict[str, t.Any] | None = None) -> t.Any | None:
     if not MCP_AVAILABLE or FastMCP is None:
         return None
@@ -137,11 +198,13 @@ async def create_mcp_server(config: dict[str, t.Any] | None = None) -> t.Any | N
 
     # Initialize the skills_signer feed state (Phase 1.5 of
     # docs/plans/2026-09-09-bodai-skill-agent-distribution.md).
-    # Crackerjack has no async lifespan, so the state is built
-    # lazily at create_mcp_server() time using the mahavishnu
-    # no-lifespan singleton pattern (plan §10.3.2 option c). The
-    # failure is logged but does NOT crash server startup — the
-    # static /health route below falls back to 503 if init failed.
+    # The server owns a FastMCP lifespan, but that lifespan owns the
+    # MCP *context* -- not the process-wide singletons below. The
+    # signer feed and the task manager stay on the mahavishnu
+    # no-lifespan singleton pattern (plan §10.3.2 option c) and are
+    # built here, at create_mcp_server() time. The failure is logged
+    # but does NOT crash server startup — the static /health route
+    # below falls back to 503 if init failed.
     try:
         from crackerjack.mcp.signer_feed import init_signer_feed_state
 
@@ -151,16 +214,16 @@ async def create_mcp_server(config: dict[str, t.Any] | None = None) -> t.Any | N
             f"[yellow]Warning: skills_signer init failed: {e}[/yellow]",
         )
 
-    # Wire the AsyncTaskManager (C-WIRE Task 6). The crackerjack MCP
-    # server has no async lifespan hook (it follows the no-lifespan
-    # singleton pattern, same as the skills_signer feed above), so
-    # the manager is constructed and started at create_mcp_server()
-    # time, before tool registration runs. The constructed manager
-    # is published via ``set_task_manager`` so the async_task_tools
-    # registrar's tool closure can reach it (mcp_common's
-    # _apply_tool_profile only forwards ``(server,)``, so the tool
-    # cannot receive kwargs directly — the module-level holder is
-    # the documented escape hatch).
+    # Wire the AsyncTaskManager (C-WIRE Task 6). The server's FastMCP
+    # lifespan owns the MCP context, not this manager: it is a
+    # process-wide singleton, built at create_mcp_server() time before
+    # tool registration runs (same pattern as the skills_signer feed
+    # above). The constructed manager is published via
+    # ``set_task_manager`` so the async_task_tools registrar's tool
+    # closure can reach it (mcp_common's _apply_tool_profile only
+    # forwards ``(server,)``, so the tool cannot receive kwargs
+    # directly — the module-level holder is the documented escape
+    # hatch).
     try:
         from crackerjack.config import CrackerjackSettings, load_settings
         from crackerjack.mcp.persistence import (
@@ -191,7 +254,7 @@ async def create_mcp_server(config: dict[str, t.Any] | None = None) -> t.Any | N
             f"[yellow]Warning: AsyncTaskManager init failed: {e}[/yellow]",
         )
 
-    mcp_app = FastMCP("crackerjack-mcp-server", version=__version__)
+    mcp_app = _build_fastmcp_app()
 
     @mcp_app.custom_route("/health", methods=["GET"])
     async def health_check(request: t.Any) -> t.Any:
@@ -501,10 +564,16 @@ def _merge_config_with_args(
 
 def _setup_server_context(
     project_path: Path,
+    http_mode: bool = False,
 ) -> MCPServerContext:
     config = MCPServerConfig(
         project_path=project_path.resolve(),
         rate_limit_config=RateLimitConfig(),
+        # HTTP mode owns no stdout, so the context's console output is
+        # the server's log and must not be suppressed. STDIO mode owns
+        # stdout for JSON-RPC frames, so the console is buffered away
+        # from it (see MCPServerContext._setup_console).
+        stdio_mode=not http_mode,
     )
 
     context = MCPServerContext(config)
@@ -657,7 +726,10 @@ def main(
             http_mode,
         )
 
-        _setup_server_context(project_path)
+        _setup_server_context(
+            project_path,
+            http_mode=bool(mcp_config.get("http_enabled", False) or http_mode),
+        )
 
         mcp_app = _create_and_validate_server(mcp_config)
         if not mcp_app:
