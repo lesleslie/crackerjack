@@ -341,6 +341,11 @@ def _build_tool_commands(
         "check-local-links": _python_module_command(
             "crackerjack.tools.local_link_checker"
         ),
+        "mcp-surface-guard": _python_module_command(
+            "crackerjack.tools.mcp_surface_guard",
+            "--repo-root",
+            ".",
+        ),
         "linkcheckmd": _python_module_command("crackerjack.tools.linkcheckmd_wrapper"),
         "tc-refs": _python_module_command(
             "crackerjack.tools.audit_type_checking_runtime_refs",

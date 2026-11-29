@@ -244,6 +244,21 @@ FAST_HOOKS = [
         description="Fast local link validation (file references and anchors only)",
     ),
     HookDefinition(
+        name="mcp-surface-guard",
+        command=[],
+        timeout=120,
+        security_level=SecurityLevel.LOW,
+        accepts_file_paths=False,
+        description=(
+            "MCP tool-surface guard: runs the repository's own "
+            "scripts/check_mcp_tool_surface.py against the checked-in "
+            "tools/list snapshot, so a duplicate bare tool name fails the "
+            "build instead of waiting to be found. Skipped quietly when the "
+            "repository ships no guard. See "
+            "crackerjack.tools.mcp_surface_guard."
+        ),
+    ),
+    HookDefinition(
         name="osv-scanner",
         command=[],
         timeout=180,
