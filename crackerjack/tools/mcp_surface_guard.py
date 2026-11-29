@@ -158,16 +158,51 @@ def matches_head(repo_root: Path, rel: Path) -> bool:
     return True
 
 
+def is_regular_blob(repo_root: Path, rel: Path) -> bool:
+    """Return whether ``rel`` is a regular file blob in HEAD's tree.
+
+    A symlink (mode ``120000``) is not a file the repository accepted
+    as source — it is a pointer, and following it would run whatever
+    it names, wherever that is. A submodule pointer (``160000``) is a
+    directory reference, not source at all. Only ``100644`` and
+    ``100755`` qualify.
+    """
+    try:
+        result = subprocess.run(  # nosec B603 — argv-list, no shell
+            ["git", "ls-tree", "HEAD", "--", rel.as_posix()],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return False
+    if result.returncode != 0:
+        return False
+    for line in result.stdout.splitlines():
+        parts = line.split(None, 3)
+        if len(parts) < 4:
+            continue
+        mode, obj_type, path = parts[0], parts[1], parts[3]
+        if path != rel.as_posix():
+            continue
+        return obj_type == "blob" and mode in {"100644", "100755"}
+    return False
+
+
 def is_committed(repo_root: Path, rel: Path) -> bool:
     """Return whether ``rel`` is committed *and* is what was committed.
 
-    Both halves matter, and they are different halves: ``is_tracked``
-    says the file is in the repository's index at all, ``matches_head``
-    says the bytes on disk are the bytes HEAD holds.
+    Three halves, and they are different halves: ``is_tracked`` says the
+    file is in the repository's index at all, ``matches_head`` says the
+    bytes on disk are the bytes HEAD holds, and ``is_regular_blob``
+    says HEAD holds them as a file rather than as a pointer.
     """
     if is_tracked(repo_root, rel) is not True:
         return False
-    return matches_head(repo_root, rel)
+    if not matches_head(repo_root, rel):
+        return False
+    return is_regular_blob(repo_root, rel)
 
 
 def _relativise(path: Path, repo_root: Path) -> str:
@@ -255,6 +290,13 @@ def main(argv: list[str] | None = None) -> int:
         )
         return EXIT_OK
 
+    if guard.is_symlink():
+        sys.stderr.write(
+            f"mcp-surface-guard: {_relativise(guard, repo_root)} is a "
+            "symlink — skipping rather than following it.\n"
+        )
+        return EXIT_OK
+
     if not is_committed(repo_root, GUARD_RELATIVE_PATH):
         sys.stderr.write(
             f"mcp-surface-guard: {_relativise(guard, repo_root)} is not "
@@ -269,6 +311,13 @@ def main(argv: list[str] | None = None) -> int:
             f"mcp-surface-guard: {_relativise(guard, repo_root)} is present but "
             f"{_relativise(FIXTURE_RELATIVE_PATH, repo_root)} is not — "
             "skipping.\n"
+        )
+        return EXIT_OK
+
+    if fixture.is_symlink():
+        sys.stderr.write(
+            f"mcp-surface-guard: {_relativise(fixture, repo_root)} is a "
+            "symlink — skipping rather than following it.\n"
         )
         return EXIT_OK
 

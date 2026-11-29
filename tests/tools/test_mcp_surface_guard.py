@@ -36,6 +36,7 @@ from crackerjack.tools.mcp_surface_guard import (
     find_fixture,
     find_guard,
     is_committed,
+    is_regular_blob,
     is_tracked,
     main,
     matches_head,
@@ -153,6 +154,21 @@ class TestIsTracked:
         _git(repo, "add", "README.md")
         assert matches_head(repo, Path("README.md")) is False
 
+    def test_a_regular_file_is_a_regular_blob(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path)
+        assert is_regular_blob(repo, Path("README.md")) is True
+
+    def test_a_symlink_is_not_a_regular_blob(self, tmp_path: Path) -> None:
+        """A symlink is a pointer, not source.
+
+        Following one would run whatever it names, wherever that is.
+        """
+        repo = _make_repo(tmp_path)
+        (repo / "link.md").symlink_to(repo / "README.md")
+        _git(repo, "add", "link.md")
+        _git(repo, "commit", "-m", "link")
+        assert is_regular_blob(repo, Path("link.md")) is False
+
     def test_a_committed_file_is_committed(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)
         assert is_committed(repo, Path("README.md")) is True
@@ -245,6 +261,20 @@ class TestMain:
         assert main(["--repo-root", str(repo)]) == EXIT_OK
         captured = capsys.readouterr()
         assert "skipping" in captured.err
+        assert "guard stdout" not in captured.out
+
+    def test_a_symlinked_guard_is_not_followed(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        repo = _make_repo(tmp_path)
+        _write_guard(repo, code=1)
+        _write_fixture(repo)
+        _commit_all(repo)
+        (repo / GUARD_RELATIVE_PATH).unlink()
+        (repo / GUARD_RELATIVE_PATH).symlink_to(repo / "README.md")
+        assert main(["--repo-root", str(repo)]) == EXIT_OK
+        captured = capsys.readouterr()
+        assert "symlink" in captured.err
         assert "guard stdout" not in captured.out
 
     def test_an_uncommitted_snapshot_is_not_read(
