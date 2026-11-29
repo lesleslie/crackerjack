@@ -266,13 +266,19 @@ class TestMain:
     def test_a_symlinked_guard_is_not_followed(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
+        """A symlink at the guard's path is an error, not an inapplicability.
+
+        The path exists, so the repository has an opinion about the
+        check, and what sits there is a pointer rather than the file
+        itself. The hook refuses and the build stops.
+        """
         repo = _make_repo(tmp_path)
         _write_guard(repo, code=1)
         _write_fixture(repo)
         _commit_all(repo)
         (repo / GUARD_RELATIVE_PATH).unlink()
         (repo / GUARD_RELATIVE_PATH).symlink_to(repo / "README.md")
-        assert main(["--repo-root", str(repo)]) == EXIT_OK
+        assert main(["--repo-root", str(repo)]) == EXIT_GUARD_ERROR
         captured = capsys.readouterr()
         assert "symlink" in captured.err
         assert "guard stdout" not in captured.out
