@@ -25,7 +25,7 @@ topic: changelog
 - hooks: Narrow the loop probe, and let the orchestration branch run
 - hooks: Run hook coroutines where the loop can actually await them
 - mcp: Give the server a run path that runs
-- models: Keep pytest from collecting the Test* classes
+- models: Keep pytest from collecting the Test\* classes
 - packaging: Ship the runtime data files the wheel was dropping
 - tests: Restore the asyncio import the decorator test needs
 - types: Drop three casts the ty gate was already red on
