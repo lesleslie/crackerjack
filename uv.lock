@@ -4181,7 +4181,7 @@ wheels = [
 
 [[package]]
 name = "session-buddy"
-version = "0.39.1"
+version = "0.39.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiofiles" },
@@ -4208,9 +4208,9 @@ dependencies = [
     { name = "typer" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/4c/25/6f1f224ff4d0b5d027a015f15c23f4b4a48d493626618d34b9d1110b4eb6/session_buddy-0.39.1.tar.gz", hash = "sha256:d515839521bd116ba4a928d09511d8c53c118a4a8ddc8319b4adf66c38af0511", size = 3977710, upload-time = "2026-11-21T18:26:16.359Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2a/7f/addf5a5d977ce30d102a39c11a0689902746bcaec309ebbc00c301dd4cf7/session_buddy-0.39.2.tar.gz", hash = "sha256:aae23453e95d527daec8ed1fffc5e40dcd162551bc7ecf329dcfe3e3ab5546ed", size = 3994446, upload-time = "2026-11-29T11:33:00.278Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/39/8b/1d8ce22dabd84e0a5f93273bc965fb84ff18ee4c44ed5bac1686efc7d387/session_buddy-0.39.1-py3-none-any.whl", hash = "sha256:9c8f74ee33981274547183f97ae307dacc82535e922c4b64bbfee829d7488ee1", size = 1293421, upload-time = "2026-11-21T18:26:14.519Z" },
+    { url = "https://files.pythonhosted.org/packages/ed/f6/6b5f162a7528fa34d8d2be83304f1adc8536df440393ce337c2f96b30949/session_buddy-0.39.2-py3-none-any.whl", hash = "sha256:25e38f4206c95710c082456a454b7818ab26aaeea9b7775c215362046a92aa39", size = 1295636, upload-time = "2026-11-29T11:32:58.302Z" },
 ]
 
 [[package]]

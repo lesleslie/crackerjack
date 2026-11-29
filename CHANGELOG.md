@@ -10,6 +10,16 @@ blocks_on: []
 topic: changelog
 ---
 
+## [0.96.3] - 2026-11-29
+
+### Fixed
+
+- docs-cleanup: A record store is not a work product
+
+### Internal
+
+- The merge gate's own churn
+
 ## [0.96.2] - 2026-11-29
 
 ### Changed
