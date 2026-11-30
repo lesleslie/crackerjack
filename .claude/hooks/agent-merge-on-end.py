@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """SessionEnd hook for the trunk-based agent-review merge workflow.
 
-Fires ``python -m mahavishnu.core.merge_to_main`` at the end of a session
-when ALL skip conditions are clear (per spec §4.2). The hook is the
-primary in-session surface for the merge cycle; the
+Fires ``python -m mahavishnu.core.merge_to_main --no-push`` at the end
+of a session when ALL skip conditions are clear (per spec §4.2). The hook
+is the primary in-session surface for the merge cycle; the
 ``mahavishnu_merge_to_main`` MCP tool (which never pushes) invokes the
 same Python module. The ``/merge-to-main`` slash command was retired on
 2026-11-28.
+
+**This hook merges; it does not push.** The merge lands on the local
+``main`` and the pipeline stops there.
 
 **Skip conditions** (evaluated in order, all short-circuit before any
 subprocess call):
@@ -185,8 +188,14 @@ def _build_invoke_argv(worktree_path: str) -> list[str]:
     (the only positional after the module name is no-arg invocation),
     but we keep the explicit argv structure for symmetry with
     ``worktree-session-isolation._git_worktree_add_argv``.
+
+    ``--no-push`` skips stage 5: this hook merges the worktree onto the
+    local ``main`` and stops. The push to ``origin`` is the operator's
+    step -- the SessionEnd hook fires unattended, and a push is
+    outward-facing and hard to reverse. See
+    ``docs/decisions/2026-10-03-mainautopush.md`` in the mahavishnu repo.
     """
-    return [sys.executable, "-m", "mahavishnu.core.merge_to_main"]
+    return [sys.executable, "-m", "mahavishnu.core.merge_to_main", "--no-push"]
 
 
 def run_hook(
