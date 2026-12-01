@@ -830,3 +830,90 @@ def test_cli_missing_root_fails_soft(tmp_path):
     assert "Files scanned" in result.stdout and "0" in result.stdout
     # MUST NOT quietly fall back to a parent directory.
     assert "/Users/les/Projects" not in result.stdout
+
+
+# ----- runtime module members -------------------------------------------------
+
+
+def test_a_runtime_module_member_is_not_a_reference_to_a_typing_only_name(
+    tmp_path,
+):
+    """``pathlib.Path`` is a member of a module bound at runtime.
+
+    The audit exists to catch a name imported under TYPE_CHECKING that
+    is looked up at runtime. A member of a module that *is* bound at
+    runtime is not such a name: ``from pathlib import Path`` under
+    TYPE_CHECKING, with ``import pathlib`` at runtime and
+    ``pathlib.Path.home()`` at runtime, works — and the annotation that
+    needs the TYPE_CHECKING import is never evaluated.
+    """
+    source = """
+    from __future__ import annotations
+    from typing import TYPE_CHECKING
+
+    if TYPE_CHECKING:
+        from pathlib import Path
+
+    import pathlib
+
+
+    def where() -> Path | None:
+        return pathlib.Path.home()
+    """
+    path = write_source(tmp_path, "module_member.py", source)
+
+    result = _scan_file(path)
+
+    assert result.violations == []
+
+
+def test_a_function_local_import_counts_as_bound_at_runtime(tmp_path):
+    """The module is bound when the function runs, and that is runtime.
+
+    A module imported inside a function is available at runtime, so a
+    member access on it is not a lookup of a TYPE_CHECKING-only name.
+    """
+    source = """
+    from __future__ import annotations
+    from typing import TYPE_CHECKING
+
+    if TYPE_CHECKING:
+        from pathlib import Path
+
+
+    def where() -> str:
+        import pathlib
+
+        return str(pathlib.Path.home())
+    """
+    path = write_source(tmp_path, "function_local.py", source)
+
+    result = _scan_file(path)
+
+    assert result.violations == []
+
+
+def test_a_typing_only_module_used_at_runtime_is_still_a_violation(tmp_path):
+    """The real bug the audit exists for is still caught.
+
+    ``import pathlib as pr`` under TYPE_CHECKING leaves ``pr`` unbound
+    at runtime, so ``pr.Path`` raises NameError. The violation is the
+    module alias, not the member it names.
+    """
+    source = """
+    from __future__ import annotations
+    from typing import TYPE_CHECKING
+
+    if TYPE_CHECKING:
+        import pathlib as pr
+
+
+    def where() -> str:
+        return str(pr.Path.home())
+    """
+    path = write_source(tmp_path, "typing_only_module.py", source)
+
+    result = _scan_file(path)
+
+    assert result.violations
+    assert result.violations[0].name == "pr"

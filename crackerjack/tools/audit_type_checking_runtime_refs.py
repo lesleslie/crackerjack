@@ -538,7 +538,11 @@ def _scan_parsed_tree(tree: ast.Module, path: Path) -> FileResult:
     has_future = _has_future_annotations(tree)
     parents = _build_parent_map(tree)
     skip_ids = _compute_skip_ids(tree, parents, has_future)
-    result.violations = _find_runtime_violations(tree, path, name_to_import, skip_ids)
+    tc_body_ids = _collect_tc_body_node_ids(tree, parents)
+    runtime_names = _collect_runtime_bound_names(tree, parents, tc_body_ids)
+    result.violations = _find_runtime_violations(
+        tree, path, name_to_import, skip_ids, runtime_names
+    )
     return result
 
 
@@ -565,12 +569,34 @@ def _find_runtime_violations(
     path: Path,
     name_to_import: dict[str, int],
     skip_ids: set[int],
+    runtime_names: set[str] | None = None,
 ) -> list[Violation]:
-    """Walk tree, emitting a Violation for each non-skipped runtime reference."""
+    """Walk tree, emitting a Violation for each non-skipped runtime reference.
+
+    Args:
+        tree: The parsed module.
+        path: The file the tree came from.
+        name_to_import: The names imported under TYPE_CHECKING.
+        skip_ids: Node ids that are never a runtime reference.
+        runtime_names: Names bound at runtime outside any TYPE_CHECKING
+            body. An attribute access on one of them names a member of
+            something that exists at runtime, so it is not a lookup of a
+            TYPE_CHECKING-only name.
+
+    Returns:
+        The violations, in source order.
+    """
     violations: list[Violation] = []
     for node in ast.walk(tree):
         if id(node) in skip_ids:
             continue
+        if isinstance(node, ast.Attribute) and runtime_names:
+            base = _attribute_base_name(node)
+            if base is not None and base in runtime_names:
+                # ``pathlib.Path`` names a member of a module that is
+                # bound at runtime — the member lookup is not a lookup
+                # of the name imported under TYPE_CHECKING.
+                continue
         candidate = _extract_candidate(node)
         if candidate is None:
             continue
@@ -588,6 +614,23 @@ def _find_runtime_violations(
             )
         )
     return violations
+
+
+def _attribute_base_name(node: ast.Attribute) -> str | None:
+    """The leftmost name of an attribute chain (``a.b.c`` -> ``a``).
+
+    Args:
+        node: The attribute access.
+
+    Returns:
+        The base name, or None when the chain does not start at a name.
+    """
+    current: ast.AST = node.value
+    while isinstance(current, ast.Attribute):
+        current = current.value
+    if isinstance(current, ast.Name):
+        return current.id
+    return None
 
 
 def _extract_candidate(node: ast.AST) -> tuple[str, int, int] | None:
