@@ -10,6 +10,25 @@ blocks_on: []
 topic: changelog
 ---
 
+## [0.96.4] - 2026-12-04
+
+### Added
+
+- hooks: Run a repository's MCP surface guard as a fast hook
+
+### Fixed
+
+- audit: A runtime module member is not a TYPE_CHECKING reference
+- hooks: A symlinked guard fails the hook rather than skipping it
+- hooks: The surface guard rejects symlinks and non-blob objects
+- hooks: The surface guard runs committed code and reads committed data
+- hooks: The surface guard runs the bytes HEAD holds
+- The SessionEnd hook merges but does not push
+
+### Build
+
+- The lock names the version the project declares
+
 ## [0.96.3] - 2026-11-29
 
 ### Fixed
