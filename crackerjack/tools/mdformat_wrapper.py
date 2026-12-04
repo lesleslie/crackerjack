@@ -32,6 +32,37 @@ _YAML_BLOCK_SEP = re.compile(r"^---[ \t]*$")
 _YAML_BLOCK_KEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]*:")
 _CODE_FENCE = re.compile(r"^\s*(```|~~~)")
 
+#: A generated document says so in its own body. The fleet's index
+#: generators write "Do not edit by hand" near the top of the documents
+#: they own. A formatter must not own a generated document: the
+#: generator's output is canonical, so reformatting a generated file
+#: makes the tracked document differ from what the generator would
+#: write -- which is the drift the index check reports, and which the
+#: operator then has to undo by hand.
+_GENERATED_MARKER = "Do not edit by hand"
+
+#: How much of a document to read when looking for the marker. The
+#: generators put their banner near the top, so a small head is enough
+#: and the cost stays one short read per document.
+_GENERATED_MARKER_HEAD_CHARS = 4096
+
+
+def _declares_itself_generated(file_path: Path) -> bool:
+    """True when the document says it is generated and must not be edited.
+
+    Args:
+        file_path: The document to read.
+
+    Returns:
+        Whether the document carries the generator's marker.
+    """
+    try:
+        with file_path.open(encoding="utf-8") as fh:
+            head = fh.read(_GENERATED_MARKER_HEAD_CHARS)
+    except OSError, UnicodeDecodeError:
+        return False
+    return _GENERATED_MARKER in head
+
 
 def _yaml_block_boundaries(text: str) -> int:
     """How many YAML blocks the text opens, ignoring fenced code.
@@ -122,6 +153,12 @@ def should_skip_file(file_path: Path) -> bool:
     ]
     file_str = str(file_path)
     if any(fnmatch.fnmatch(file_str, pattern) for pattern in skip_patterns):
+        return True
+
+    # A generated document is owned by its generator, not by a
+    # formatter. The marker is the generator's own sentence, so the rule
+    # needs no per-repository filename list.
+    if _declares_itself_generated(file_path):
         return True
 
     try:
@@ -411,6 +448,19 @@ def _bom_frontmatter_documents(files: list[Path]) -> list[Path]:
     return found
 
 
+def _generated_documents(files: list[Path]) -> list[Path]:
+    """The files that declare themselves generated.
+
+    These are excluded from formatting because the generator's output is
+    canonical: reformatting a generated document makes the tracked file
+    differ from what the generator would write, and the drift check
+    then reports a difference that has to be undone by hand. They are
+    reported rather than skipped quietly, for the same reason the other
+    two exclusions are.
+    """
+    return [path for path in files if _declares_itself_generated(path)]
+
+
 def _report_tool_output(text: str) -> None:
     """Surface a diagnostic without turning it into a hook failure.
 
@@ -547,8 +597,8 @@ def _report_excluded_documents(all_files: list[Path]) -> None:
     """Report the documents that are excluded from formatting.
 
     An excluded document is one nobody notices: the operator sees a
-    file that is never formatted and has no idea why. Both exclusions
-    below are reported by name.
+    file that is never formatted and has no idea why. Every exclusion
+    below is reported by name.
     """
     bom_docs = _bom_frontmatter_documents(all_files)
     if bom_docs:
@@ -575,6 +625,19 @@ def _report_excluded_documents(all_files: list[Path]) -> None:
         )
         for path in yaml_docs:
             _report_tool_output(f"excluded (multi-document YAML): {path}")
+
+    generated_docs = _generated_documents(all_files)
+    if generated_docs:
+        _report_tool_output(
+            f"{len(generated_docs)} document(s) declare themselves generated "
+            "('Do not edit by hand') and are excluded from formatting: the "
+            "generator's output is canonical, so reformatting one makes the "
+            "tracked file differ from what the generator would write, and "
+            "the drift check then reports a difference that has to be undone "
+            "by hand."
+        )
+        for path in generated_docs:
+            _report_tool_output(f"excluded (generated document): {path}")
 
 
 def _report_format_outcome(
