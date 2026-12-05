@@ -10,6 +10,12 @@ blocks_on: []
 topic: changelog
 ---
 
+## [0.96.5] - 2026-12-04
+
+### Fixed
+
+- format: A generated document is owned by its generator
+
 ## [0.96.4] - 2026-12-04
 
 ### Added
