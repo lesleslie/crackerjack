@@ -21,12 +21,12 @@ from crackerjack.services.improvement_overseer import (
 
 def test_default_overseer_model_is_set() -> None:
     """The class exposes a documented default overseer model."""
-    assert ImprovementOverseer.DEFAULT_OVERSEER_MODEL == "MiniMax-M3-highspeed"
+    assert ImprovementOverseer.DEFAULT_OVERSEER_MODEL == "MiniMax-M3.1-Flash"
 
 
 def test_overseer_initializes_with_default_model() -> None:
     overseer = ImprovementOverseer()
-    assert overseer._model == "MiniMax-M3-highspeed"
+    assert overseer._model == "MiniMax-M3.1-Flash"
 
 
 def test_overseer_accepts_custom_model() -> None:
@@ -44,7 +44,7 @@ async def test_review_diff_returns_verdict_with_no_concerns_for_clean_diff() -> 
     )
     assert verdict.approved is True
     assert verdict.concerns == []
-    assert verdict.model_used == "MiniMax-M3-highspeed"
+    assert verdict.model_used == "MiniMax-M3.1-Flash"
 
 
 @pytest.mark.asyncio
@@ -130,7 +130,7 @@ def test_build_review_context_returns_expected_dict() -> None:
         failure_context="f",
     )
     assert ctx == {
-        "model": "MiniMax-M3-highspeed",
+        "model": "MiniMax-M3.1-Flash",
         "constitution": "c",
         "diff": "def f(): pass",
         "rationale": "because",

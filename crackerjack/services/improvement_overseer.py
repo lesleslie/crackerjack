@@ -19,7 +19,7 @@ class OverseerVerdict:
 
 
 class ImprovementOverseer:
-    DEFAULT_OVERSEER_MODEL = "MiniMax-M3-highspeed"
+    DEFAULT_OVERSEER_MODEL = "MiniMax-M3.1-Flash"
 
     def __init__(self, model: str = DEFAULT_OVERSEER_MODEL) -> None:
         self._model = model
