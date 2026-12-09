@@ -31,7 +31,7 @@ from crackerjack.cli.semantic_handlers import (
     handle_semantic_search,
     handle_semantic_stats,
 )
-from crackerjack.models.semantic_models import IndexStats, SearchResult
+from crackerjack.models.semantic_models import IndexStats, SearchResult, SemanticConfig
 
 pytestmark = pytest.mark.unit
 
@@ -445,6 +445,39 @@ class TestHandleSemanticStats:
         assert "5.0" in text
         assert "1.50" in text
         assert "2026-01-01 12:00:00" in text
+
+    def test_the_dimension_row_reads_the_configured_width(
+        self,
+        mock_console: MagicMock,
+        vector_store_mock: MagicMock,
+        tmp_path: Path,
+    ) -> None:
+        """The display row must show the configured width, not a literal.
+
+        The row was a hard-coded ``"384"`` until the fallback-width fix
+        pointed it at ``config.embedding_dimension``. The handler builds
+        its own config, so the width is patched here: one that is not
+        384 makes the difference visible, and restoring the literal
+        fails this test.
+        """
+        config = SemanticConfig(
+            embedding_model="sentence-transformers/all-MiniLM-L6-v2",
+            embedding_dimension=768,
+        )
+        with patch(
+            "crackerjack.cli.semantic_handlers.SemanticConfig",
+            return_value=config,
+        ):
+            with patch(
+                "crackerjack.cli.semantic_handlers.VectorStore",
+                return_value=vector_store_mock,
+            ):
+                with patch("pathlib.Path.cwd", return_value=tmp_path):
+                    handle_semantic_stats(console=mock_console)
+        text = _all_console_text(mock_console)
+        assert "Embedding Dimension" in text
+        assert "768" in text
+        assert "384" not in text
 
     def test_empty_index_emits_tip_panel(
         self,
