@@ -229,6 +229,53 @@ class TestGenerateEmbeddingsBatch:
 
 
 # ---------------------------------------------------------------------------
+# Configured dimension — the fallback must not hard-code a width
+# ---------------------------------------------------------------------------
+
+
+class TestConfiguredDimension:
+    """Guards: ``_generate_fallback_embedding`` must shape its vector to
+    ``config.embedding_dimension``.
+
+    Every assertion here fails if a literal 384 is restored in place of the
+    configured width (128/512/768/1024 are all inside the field's
+    ``ge=128, le=1024`` range and all differ from 384).
+    """
+
+    @pytest.mark.parametrize("dimension", [128, 512, 768, 1024])
+    def test_fallback_length_matches_configured_dimension(
+        self, dimension: int
+    ) -> None:
+        cfg = SemanticConfig(
+            embedding_model="fake-embedding-model",
+            embedding_dimension=dimension,
+        )
+        svc = EmbeddingService(cfg)
+        assert len(svc.generate_embedding("hello world")) == dimension
+
+    def test_batch_honors_configured_dimension(self) -> None:
+        cfg = SemanticConfig(
+            embedding_model="fake-embedding-model",
+            embedding_dimension=512,
+        )
+        svc = EmbeddingService(cfg)
+        result = svc.generate_embeddings_batch(["a", "b"])
+        assert [len(e) for e in result] == [512, 512]
+
+    def test_get_model_info_reports_configured_dimension(self) -> None:
+        cfg = SemanticConfig(
+            embedding_model="fake-embedding-model",
+            embedding_dimension=512,
+        )
+        svc = EmbeddingService(cfg)
+        svc._model_loaded = True  # short-circuit the lazy load
+        svc._session = None
+        info = svc.get_model_info()
+        assert info["loaded"] is False
+        assert info["embedding_dimension"] == 512
+
+
+# ---------------------------------------------------------------------------
 # calculate_similarity
 # ---------------------------------------------------------------------------
 

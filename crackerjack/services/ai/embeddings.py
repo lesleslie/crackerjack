@@ -105,10 +105,11 @@ class EmbeddingService:
             value = int(hex_pair, 16) / 255.0
             embedding.extend([value] * 8)
 
-        while len(embedding) < 384:
+        dimension = self.config.embedding_dimension
+        while len(embedding) < dimension:
             embedding.append(0.0)
 
-        return embedding[:384]
+        return embedding[:dimension]
 
     def generate_embeddings_batch(self, texts: list[str]) -> list[list[float]]:
         if not texts:
@@ -287,7 +288,7 @@ class EmbeddingService:
                 "model_name": self.config.embedding_model,
                 "loaded": False,
                 "error": "Model not available",
-                "embedding_dimension": 384,
+                "embedding_dimension": self.config.embedding_dimension,
             }
 
         try:

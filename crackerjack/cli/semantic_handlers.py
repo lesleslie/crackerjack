@@ -208,7 +208,7 @@ def handle_semantic_stats(console: ConsoleInterface | None = None) -> None:
         table.add_row("Average Chunks per File", f"{avg_chunks:.1f}")
 
         table.add_row("Embedding Model", config.embedding_model)
-        table.add_row("Embedding Dimension", "384")
+        table.add_row("Embedding Dimension", str(config.embedding_dimension))
 
         if stats.last_updated:
             table.add_row(

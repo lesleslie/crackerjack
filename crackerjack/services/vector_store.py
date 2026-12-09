@@ -485,7 +485,9 @@ class VectorStore:
             )
             avg_chunk_size = cursor.fetchone()["avg_size"] or 0.0
 
-            index_size_mb = (total_chunks * 384 * 4) / (1024 * 1024)
+            index_size_mb = (total_chunks * self.config.embedding_dimension * 4) / (
+                1024 * 1024
+            )
 
         return IndexStats(
             total_files=total_files,

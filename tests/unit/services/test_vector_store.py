@@ -34,7 +34,7 @@ def mock_config():
         embedding_model="text-embedding-3-small",
         chunk_size=100,
         chunk_overlap=20,
-        dimension=1536,
+        embedding_dimension=768,
     )
 
 
@@ -49,6 +49,17 @@ class TestVectorStoreInitialization:
             assert store.db_path.name.startswith("crackerjack_vectors_")
             assert store.db_path.suffix == ".db"
             store.close()
+
+    def test_mock_config_pins_embedding_dimension(
+        self, mock_config: SemanticConfig
+    ) -> None:
+        """The fixture's width kwarg must bind a real field.
+
+        ``SemanticConfig`` has no ``dimension`` field, and Pydantic's default
+        ``extra="ignore"`` drops an unknown kwarg silently — so a fixture that
+        passes one pins nothing. This asserts the field is actually set.
+        """
+        assert mock_config.embedding_dimension == 768
 
     def test_initializes_with_custom_db_path(
         self, mock_config: SemanticConfig, temp_db_path: Path
@@ -159,6 +170,52 @@ class TestIndexStats:
         assert stats.total_files == 0
         assert stats.total_chunks == 0
         assert stats.last_updated is not None
+
+        store.close()
+
+    def test_get_stats_index_size_uses_configured_dimension(
+        self, mock_config: SemanticConfig, temp_db_path: Path
+    ) -> None:
+        """``index_size_mb`` must be sized from the configured width.
+
+        The size is ``total_chunks * embedding_dimension * 4`` bytes. With no
+        chunks it is ``0.0`` under every width, so the empty-index test above
+        cannot distinguish the configured width from the literal 384 that this
+        replaced. The rows below make the two differ.
+        """
+        dimension = mock_config.embedding_dimension
+        assert dimension != 384, (
+            "the fixture's width must differ from the literal this guards"
+        )
+
+        store = VectorStore(mock_config, db_path=temp_db_path)
+
+        with store._get_connection() as conn:
+            conn.executemany(
+                "INSERT INTO embeddings (chunk_id, file_path, content, embedding,"
+                " created_at, file_hash, start_line, end_line, file_type)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (
+                        f"chunk-{index}",
+                        "/tmp/example.py",
+                        "content",
+                        b"[]",
+                        "2026-01-01T00:00:00",
+                        "hash",
+                        1,
+                        2,
+                        "py",
+                    )
+                    for index in range(3)
+                ],
+            )
+            conn.commit()
+
+        stats = store.get_stats()
+
+        assert stats.total_chunks == 3
+        assert stats.index_size_mb == pytest.approx(3 * dimension * 4 / (1024 * 1024))
 
         store.close()
 
