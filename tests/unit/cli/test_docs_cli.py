@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -507,6 +509,63 @@ class TestZensicalOutputIsSanitised:
 
 
 @pytest.mark.unit
+class TestSecurityServiceIsResolvedBeforeTheChildStarts:
+    def test_the_service_is_resolved_once_for_a_multi_line_stream(
+        self, tmp_path: Path
+    ) -> None:
+        """The service is resolved once, not once per line.
+
+        Resolving per line would work but would rebuild the masker for
+        every line of a long build log, and resolving after the child
+        started would leave an orphaned server if the resolution failed.
+        """
+        from crackerjack.cli.docs_cli import app
+        from crackerjack.models.protocols import SecurityServiceProtocol
+
+        (tmp_path / "zensical.toml").write_text("[project]\nsite_name = 'Test'\n")
+
+        service = MagicMock(spec=SecurityServiceProtocol)
+        service.mask_tokens.side_effect = lambda text: text
+
+        runner = CliRunner()
+        with patch(
+            "crackerjack.cli.docs_cli._resolve_security_service", return_value=service
+        ) as resolver:
+            with patch("crackerjack.cli.docs_cli.subprocess.Popen") as mock_popen:
+                process = MagicMock()
+                process.stdout = iter(["one\n", "two\n", "three\n"])
+                process.returncode = 0
+                mock_popen.return_value = process
+                result = runner.invoke(app, ["serve", "--path", str(tmp_path)])
+
+        assert result.exit_code == 0, result.output
+        assert resolver.call_count == 1
+        assert service.mask_tokens.call_count == 3
+
+    def test_a_failing_resolution_starts_no_child(self, tmp_path: Path) -> None:
+        """A failure to resolve the service leaves no child running.
+
+        A zensical serve that is already holding its port cannot be
+        taken back by a later failure, so the resolution has to happen
+        before the child starts.
+        """
+        from crackerjack.cli.docs_cli import app
+
+        (tmp_path / "zensical.toml").write_text("[project]\nsite_name = 'Test'\n")
+
+        runner = CliRunner()
+        with patch(
+            "crackerjack.cli.docs_cli._resolve_security_service",
+            side_effect=RuntimeError("no masker"),
+        ):
+            with patch("crackerjack.cli.docs_cli.subprocess.Popen") as mock_popen:
+                result = runner.invoke(app, ["serve", "--path", str(tmp_path)])
+
+        mock_popen.assert_not_called()
+        assert result.exit_code != 0
+
+
+@pytest.mark.unit
 class TestScaffoldWriteFailures:
     def test_a_file_that_cannot_be_written_is_removed(self, tmp_path: Path) -> None:
         """A failed write leaves no file behind.
@@ -523,6 +582,46 @@ class TestScaffoldWriteFailures:
                 )
 
         assert not (tmp_path / "zensical.toml").exists()
+
+
+@pytest.mark.unit
+class TestScaffoldClosesTheDescriptorItCannotHandOver:
+    def test_no_descriptor_is_left_open_when_the_write_fails(
+        self, tmp_path: Path
+    ) -> None:
+        """A descriptor that cannot be handed over is closed.
+
+        fdopen takes ownership only once it succeeds, so a failure here
+        would leak the descriptor the open above created. The test
+        records every descriptor the call opened and asserts that each
+        one is closed afterwards, which is what deleting the close
+        would break.
+        """
+        from crackerjack.cli.docs_cli import _create_scaffold_file
+
+        real_open = os.open
+        opened: list[int] = []
+
+        # The wrapper takes the arguments as Any rather than object so
+        # that no suppression is needed: this repo type-checks with ty,
+        # which does not read mypy's spelling, and a mypy-syntax
+        # directive in a real comment is rejected by its own hook.
+        def recording_open(*args: Any, **kwargs: Any) -> int:
+            descriptor = real_open(*args, **kwargs)
+            opened.append(descriptor)
+            return descriptor
+
+        with patch("crackerjack.cli.docs_cli.os.open", side_effect=recording_open):
+            with patch("crackerjack.cli.docs_cli.os.fdopen", side_effect=OSError("boom")):
+                with pytest.raises(OSError):
+                    _create_scaffold_file(
+                        tmp_path, Path("zensical.toml"), "site_name = 'Test'\n"
+                    )
+
+        assert opened, "no descriptor was opened, so the test proves nothing"
+        for descriptor in opened:
+            with pytest.raises(OSError):
+                os.fstat(descriptor)
 
 
 @pytest.mark.unit

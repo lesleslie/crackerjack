@@ -198,14 +198,33 @@ class TestEnricherBatchCallsReduceLLMRoundTrips:
 
 
 @pytest.mark.unit
-class TestDocsCheckFailsWhenNoZensicalToml:
-    def test_docs_check_fails_when_no_zensical_toml(self, tmp_path: Path) -> None:
-        """docs check returns False when zensical.toml is absent."""
+class TestDocsCheckFailsWhenNoZensicalConfig:
+    def test_docs_check_fails_when_no_zensical_config(self, tmp_path: Path) -> None:
+        """docs check returns False when no zensical config is present."""
         from crackerjack.documentation.docstring_enricher import check_docs_quality
 
         result = check_docs_quality(tmp_path)
         assert result.zensical_config_present is False
         assert result.passed is False
+
+
+@pytest.mark.unit
+class TestDocsCheckFindsAnyZensicalConfig:
+    @pytest.mark.parametrize("name", ("zensical.toml", "mkdocs.yml", "mkdocs.yaml"))
+    def test_each_config_name_is_recognised(self, tmp_path: Path, name: str) -> None:
+        """A repository with any of zensical's own names is a docs repository.
+
+        The check asks the same module the CLI asks, so all three names
+        count and none of them is second-guessed.
+        """
+        from crackerjack.documentation.docstring_enricher import check_docs_quality
+
+        (tmp_path / name).write_text("[project]\n")
+
+        result = check_docs_quality(tmp_path)
+
+        assert result.zensical_config_present is True
+        assert result.passed is True
 
 
 @pytest.mark.unit

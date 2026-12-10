@@ -395,9 +395,9 @@ def init(
         )
         raise typer.Exit(0)
     # A name that is present but is not a regular file -- a directory,
-    # say -- is not a config. Scaffolding around it would leave a
-    # repository that `docs build` refuses and that `docs init` keeps
-    # reporting as fine, so say what is wrong instead.
+    # say -- is not a config. Scaffolding around one would leave a
+    # repository that `docs build` refuses while `docs init` keeps
+    # reporting it as fine, so say what is in the way instead.
     for name in ZENSICAL_CONFIG_NAMES:
         occupied = path / name
         if occupied.exists():
