@@ -469,7 +469,7 @@ can never succeed.
 | `crackerjack hypothesis-lock` | CLI | WORKS | subcommand group renders | `specs/2026-07-08-fix-sandbox-integration-design.md` | — |
 | `crackerjack skills refresh` | CLI | WORKS | the one real subcommand | `plans/2026-10-28-oneiric-action-kit-adoption.md` | — |
 | `crackerjack mcp` | CLI | WORKS | start/stop/status for the MCP server | — | — |
-| `crackerjack docs` | CLI | WORKS | documentation management | — | — |
+| `crackerjack docs` | CLI | WORKS | `docs build` renders the 69-page site; `docs deploy` removed (zensical has no such subcommand) | — | — |
 | `crackerjack gitignore` | CLI | WORKS | — | `plans/2026-09-07-bodai-shared-gitignore-snippet.md` | — |
 | `crackerjack shell` | CLI | WORKS | — | — | — |
 | `crackerjack start` / `stop` / `restart` | CLI | WORKS | server lifecycle | — | — |

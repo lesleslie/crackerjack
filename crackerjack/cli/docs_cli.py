@@ -1,27 +1,48 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import json
+import os
+import shutil
+import stat
 import subprocess
+import sys
+from contextlib import suppress
 from pathlib import Path
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 
 from crackerjack.documentation.docstring_enricher import (
     DocstringEnricher,
     check_docs_quality,
 )
+from crackerjack.models.protocols import SecurityServiceProtocol
 from crackerjack.services.frontmatter_validator import (
     FrontmatterValidationError,
     FrontmatterValidator,
 )
+from crackerjack.services.input_validator import SecureInputValidator
 from crackerjack.utils.path_redaction import redact_path
 
 app = typer.Typer(
     name="docs", help="Documentation management commands.", no_args_is_help=True
 )
 console = Console()
+
+# Creating the scaffold without following a symlink needs POSIX directory
+# descriptors, O_NOFOLLOW and O_DIRECTORY. This package is POSIX-only (see
+# the classifiers in pyproject.toml), so a platform without them fails
+# closed rather than falling back to a check-then-write that can be raced.
+_O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+_O_DIRECTORY = getattr(os, "O_DIRECTORY", 0)
+_SUPPORTS_SAFE_CREATE = (
+    os.open in getattr(os, "supports_dir_fd", set())
+    and _O_NOFOLLOW != 0
+    and _O_DIRECTORY != 0
+)
 
 
 def _resolve_repo_root(value: Path | None) -> Path:
@@ -48,16 +69,293 @@ Home = "index.md"
 "API Reference" = "api/"
 """
 
+_INDEX_MD_TEMPLATE = """\
+# {name}
+
+Documentation for {name}.
+"""
+
+_API_INDEX_MD_TEMPLATE = """\
+# API Reference
+
+Generated API reference for {name}.
+"""
+
+
+def _sanitized_project_name(raw: str) -> str | None:
+    """Return *raw* if it is safe to write into generated files, else None.
+
+    The project name comes from the repository's own pyproject.toml and is
+    interpolated into a TOML config and into Markdown, so it is validated
+    rather than trusted. The validator rejects anything carrying a quote,
+    a backslash or whitespace, so a name that passes cannot break out of
+    the TOML string it lands in.
+    """
+    result = SecureInputValidator().validate_project_name(raw)
+    if result.valid and result.sanitized_value:
+        return str(result.sanitized_value)
+    return None
+
 
 def _project_name(path: Path) -> str:
+    """Return the project's name, safe to write into generated files."""
+    raw = path.name
     pyproject = path / "pyproject.toml"
     if pyproject.exists():
         import tomllib
         from contextlib import suppress
 
         with suppress(Exception), pyproject.open("rb") as f:
-            return tomllib.load(f).get("project", {}).get("name", path.name)
-    return path.name
+            candidate = tomllib.load(f).get("project", {}).get("name", path.name)
+            raw = candidate if isinstance(candidate, str) else path.name
+    return (
+        _sanitized_project_name(raw) or _sanitized_project_name(path.name) or "project"
+    )
+
+
+def _resolve_security_service() -> SecurityServiceProtocol:
+    """Return the security service, resolved through its protocol.
+
+    The concrete class is imported here rather than at module scope, per
+    the repository's protocol-based dependency injection rule.
+    """
+    from crackerjack.services.security import SecurityService
+
+    return SecurityService()
+
+
+def _safe_output(value: object) -> str:
+    """Render a value for the terminal, safely.
+
+    zensical echoes repository-controlled file names and source lines into
+    its output, so it is untrusted. A source line can carry a credential,
+    so the value is masked the way publish_manager masks subprocess
+    output; Rich reads a bracketed sequence as a style tag, and a raw
+    escape sequence would be handed straight to the terminal. Credentials
+    are masked, control characters other than newline are dropped, and the
+    markup is escaped, so the value is printed as text.
+    """
+    text = _resolve_security_service().mask_tokens(str(value))
+    text = "".join(
+        character for character in text if character.isprintable() or character == "\n"
+    )
+    return escape(text)
+
+
+class _SymlinkRefused(Exception):
+    """A symlink was found where a scaffold file was expected."""
+
+    def __init__(self, path: Path) -> None:
+        super().__init__(str(path))
+        self.path = path
+
+
+class _UnsafePlatform(Exception):
+    """The platform cannot create the scaffold without following a symlink."""
+
+
+def _open_dir(path: Path, dir_fd: int | None = None, *, follow: bool = False) -> int:
+    """Open a directory, refusing to follow a symlink in its last component."""
+    flags = os.O_RDONLY | _O_DIRECTORY
+    if not follow:
+        flags |= _O_NOFOLLOW
+    if dir_fd is None:
+        return os.open(path, flags)
+    return os.open(path, flags, dir_fd=dir_fd)
+
+
+def _descend_dir(parent_fd: int, name: str) -> int:
+    """Open the directory *name* under *parent_fd*, creating it if absent."""
+    try:
+        return _open_dir(Path(name), dir_fd=parent_fd)
+    except FileNotFoundError:
+        pass
+    try:
+        os.mkdir(name, 0o755, dir_fd=parent_fd)
+    except FileExistsError:
+        pass
+    return _open_dir(Path(name), dir_fd=parent_fd)
+
+
+def _is_symlink_at(name: str, dir_fd: int) -> bool:
+    """Whether *name* under *dir_fd* is a symlink."""
+    try:
+        info = os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
+    except OSError:
+        return False
+    return stat.S_ISLNK(info.st_mode)
+
+
+def _create_scaffold_file(root: Path, relative: Path, content: str) -> bool:
+    """Create *relative* under *root* with *content*, atomically.
+
+    Returns False when the file already exists.
+
+    Every directory below *root* is opened O_DIRECTORY|O_NOFOLLOW and
+    walked with a directory descriptor, and the file itself is created
+    relative to the final descriptor with O_CREAT|O_EXCL|O_NOFOLLOW. A
+    symlink substituted for the file or for any directory below the root
+    therefore fails the operation instead of redirecting the write out of
+    the repository, and there is no gap between a check and the write for
+    a substitution to land in.
+    """
+    if not _SUPPORTS_SAFE_CREATE:
+        raise _UnsafePlatform(
+            "creating the docs scaffold without following symlinks needs "
+            "POSIX directory descriptors, O_NOFOLLOW and O_DIRECTORY"
+        )
+
+    parent_fd = _open_dir(root, follow=True)
+    walked: list[str] = []
+    try:
+        for part in relative.parent.parts:
+            walked.append(part)
+            try:
+                child_fd = _descend_dir(parent_fd, part)
+            except OSError as exc:
+                # A symlinked directory is refused with ELOOP on Linux and
+                # ENOTDIR on macOS; a path component that is a plain file
+                # gives ENOTDIR too, and neither can receive the scaffold.
+                if exc.errno in (errno.ELOOP, errno.ENOTDIR):
+                    raise _SymlinkRefused(root / Path(*walked)) from exc
+                raise
+            os.close(parent_fd)
+            parent_fd = child_fd
+
+        flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | _O_NOFOLLOW
+        try:
+            file_fd = os.open(relative.name, flags, 0o644, dir_fd=parent_fd)
+        except FileExistsError:
+            # An existing file is left alone; a symlink in its place is
+            # refused, so the scaffold never adopts or writes through it.
+            if _is_symlink_at(relative.name, parent_fd):
+                raise _SymlinkRefused(root / relative) from None
+            return False
+        try:
+            with os.fdopen(file_fd, "w", encoding="utf-8") as handle:
+                handle.write(content)
+        except BaseException:
+            with suppress(OSError):
+                os.unlink(relative.name, dir_fd=parent_fd)
+            raise
+        return True
+    finally:
+        os.close(parent_fd)
+
+
+def _resolve_zensical_binary() -> str:
+    """Resolve the zensical executable to invoke, or exit with guidance.
+
+    Prefer the executable installed alongside the running interpreter, so
+    ``python -m crackerjack`` drives the zensical from its own environment
+    rather than whichever one happens to be first on ``PATH``. zensical is a
+    dev-group dependency, so a runtime install may not have it at all, and
+    the sibling is only trusted when it is actually executable.
+    """
+    sibling = Path(sys.executable).parent / "zensical"
+    if sibling.is_file() and os.access(sibling, os.X_OK):
+        return str(sibling)
+    if shutil.which("zensical"):
+        return "zensical"
+    console.print(
+        "[red]zensical is not installed.[/red] "
+        "Install it with: uv sync --group dev "
+        "(or pip install 'zensical>=0.0.67')"
+    )
+    raise typer.Exit(1)
+
+
+def _run_zensical(
+    args: list[str], path: Path, *, capture_output: bool = True
+) -> subprocess.CompletedProcess[str]:
+    """Run a zensical subcommand with *path* as the working directory."""
+    return subprocess.run(
+        [_resolve_zensical_binary(), *args],
+        cwd=path,
+        capture_output=capture_output,
+        text=True,
+        check=False,
+    )
+
+
+def _zensical_failure_detail(
+    args: list[str], result: subprocess.CompletedProcess[str]
+) -> str:
+    """Summarise a failed zensical run for the operator.
+
+    zensical reports Python-level failures (a malformed markdown extension,
+    a missing dependency) as a traceback on stderr. The exception is on the
+    last line, so the tail carries the diagnosis and the head is import
+    noise; the full traceback buries the one line the operator needs.
+
+    The text comes from a subprocess, so it is untrusted and is made safe
+    for the terminal here rather than at the print site, so that every
+    caller inherits the protection.
+    """
+    output = (result.stderr or "").strip() or (result.stdout or "").strip()
+    if not output:
+        return f"zensical {' '.join(args)} exited {result.returncode} with no output"
+    return _safe_output("\n".join(output.splitlines()[-15:]))
+
+
+def _stream_zensical(args: list[str], path: Path) -> int:
+    """Run a zensical subcommand, relaying its output safely to the terminal.
+
+    The child's output is untrusted: zensical echoes source lines from the
+    repository into its build warnings, so it is captured and re-emitted
+    through the same sanitiser as the failure path rather than handed to
+    the terminal directly. Returns the child's exit code.
+    """
+    process = subprocess.Popen(
+        [_resolve_zensical_binary(), *args],
+        cwd=path,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    try:
+        if process.stdout is not None:
+            for line in process.stdout:
+                console.print(_safe_output(line.rstrip("\n")))
+    except KeyboardInterrupt:
+        process.terminate()
+        raise
+    finally:
+        process.wait()
+    return process.returncode
+
+
+def _find_zensical_config(path: Path) -> Path | None:
+    """Return the config file zensical would pick up in *path*, if any.
+
+    zensical discovers its config by looking for these three names in the
+    current working directory (zensical/main.py), in that order. The
+    pre-flight check mirrors that exactly, so it never blocks a build that
+    zensical itself would have run.
+    """
+    for name in ("zensical.toml", "mkdocs.yml", "mkdocs.yaml"):
+        candidate = path / name
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _require_zensical_config(path: Path) -> Path:
+    """Return the config zensical will use, or exit with guidance.
+
+    The returned path is absolute. The child process runs with *path* as
+    its working directory, so a relative config path would be resolved
+    against that directory instead of the one the command ran from.
+    """
+    config = _find_zensical_config(path)
+    if config is None:
+        console.print(
+            f"[red]No zensical.toml in {redact_path(path)}[/red]"
+            " — run: crackerjack docs init"
+        )
+        raise typer.Exit(1)
+    return config.resolve()
 
 
 @app.command()
@@ -65,13 +363,43 @@ def init(
     path: Path = typer.Option(Path.cwd(), "--path", help="Repo root to scaffold"),
 ) -> None:
     toml_path = path / "zensical.toml"
-    if toml_path.exists():
+    existing = _find_zensical_config(path)
+    if existing is not None:
         console.print(
-            f"[yellow]zensical.toml already exists at {redact_path(toml_path)}[/yellow]"
+            f"[yellow]{existing.name} already exists at {redact_path(existing)}[/yellow]"
         )
         raise typer.Exit(0)
+    if not path.is_dir():
+        console.print(f"[red]{redact_path(path)} is not a directory[/red]")
+        raise typer.Exit(1)
     name = _project_name(path)
-    toml_path.write_text(_ZENSICAL_TOML_TEMPLATE.format(name=name), encoding="utf-8")
+    try:
+        # zensical's docs_dir defaults to "docs" and a missing one is
+        # fatal (zensical/config.py), so scaffold the pages the nav points
+        # at. A scaffold that cannot build is not a scaffold.
+        _create_scaffold_file(
+            path, Path("docs") / "index.md", _INDEX_MD_TEMPLATE.format(name=name)
+        )
+        _create_scaffold_file(
+            path,
+            Path("docs") / "api" / "index.md",
+            _API_INDEX_MD_TEMPLATE.format(name=name),
+        )
+        # The config is written last: it is what makes `init` refuse to run
+        # again, so a scaffold that failed part way must not leave one
+        # behind to strand the repository.
+        _create_scaffold_file(
+            path, Path("zensical.toml"), _ZENSICAL_TOML_TEMPLATE.format(name=name)
+        )
+    except _SymlinkRefused as exc:
+        console.print(
+            f"[red]refusing to scaffold through {redact_path(exc.path)}[/red]"
+        )
+        raise typer.Exit(1) from None
+    except _UnsafePlatform as exc:
+        console.print(f"[red]cannot scaffold safely here:[/red] {exc}")
+        raise typer.Exit(1) from None
+
     console.print(f"[green]Created[/green] {redact_path(toml_path)}")
 
 
@@ -81,15 +409,13 @@ def build(
         Path.cwd(), "--path", help="Repo root with zensical.toml"
     ),
 ) -> None:
-    result = subprocess.run(
-        ["zensical", "build"],
-        cwd=path,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    config = _require_zensical_config(path)
+    result = _run_zensical(["build", "-f", str(config)], path)
     if result.returncode != 0:
-        console.print(f"[red]zensical build failed:[/red]\n{result.stderr}")
+        console.print(
+            f"[red]zensical build failed:[/red]\n"
+            f"{_zensical_failure_detail(['build'], result)}"
+        )
         raise typer.Exit(1)
     console.print("[green]Documentation built successfully.[/green]")
 
@@ -100,36 +426,17 @@ def serve(
         Path.cwd(), "--path", help="Repo root with zensical.toml"
     ),
 ) -> None:
-    result = subprocess.run(
-        ["zensical", "serve"],
-        cwd=path,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0:
-        console.print(f"[red]zensical serve failed:[/red]\n{result.stderr}")
+    config = _require_zensical_config(path)
+    console.print("[cyan]Serving documentation — press Ctrl-C to stop.[/cyan]")
+    try:
+        returncode = _stream_zensical(["serve", "-f", str(config)], path)
+    except KeyboardInterrupt:
+        console.print("[green]Documentation server stopped.[/green]")
+        raise typer.Exit(0) from None
+    if returncode != 0:
+        console.print(f"[red]zensical serve failed with exit code {returncode}[/red]")
         raise typer.Exit(1)
     console.print("[green]Documentation server stopped.[/green]")
-
-
-@app.command()
-def deploy(
-    path: Path = typer.Option(
-        Path.cwd(), "--path", help="Repo root with zensical.toml"
-    ),
-) -> None:
-    result = subprocess.run(
-        ["zensical", "deploy"],
-        cwd=path,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0:
-        console.print(f"[red]zensical deploy failed:[/red]\n{result.stderr}")
-        raise typer.Exit(1)
-    console.print("[green]Documentation deployed.[/green]")
 
 
 @app.command()

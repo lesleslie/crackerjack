@@ -527,3 +527,15 @@ data/
 # .gitignore when selecting wheel files). This negation is repo-local and
 # lives outside the shared block, so `crackerjack gitignore sync` keeps it.
 !crackerjack/data/
+
+# `zensical build` writes the rendered site to `site/` (zensical's default
+# site_dir), which is a build artifact and must never be tracked. Without
+# this rule a local build leaves ~17 MB of untracked output in `git status`.
+# The leading slash anchors it to the repo root: an unanchored `site/`
+# matches a directory named `site` at any depth, which would silently
+# ignore new files added under the tracked `tests/test_docs_site/site/`
+# fixture tree.
+# Repo-local, outside the shared block, so `crackerjack gitignore sync`
+# keeps it. A `site/` rule belongs in templates/GITIGNORE_BODAI.md as well
+# once every fleet repo that runs zensical wants it.
+/site/

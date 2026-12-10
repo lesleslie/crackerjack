@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+import typer
 from typer.testing import CliRunner
 
 
@@ -37,10 +39,97 @@ class TestDocsBuildCallsZensicalBuild:
             result = runner.invoke(app, ["build", "--path", str(tmp_path)])
 
         assert result.exit_code == 0, result.output
-        call_args = mock_run.call_args
-        cmd = call_args[0][0]
-        assert "zensical" in cmd
-        assert "build" in cmd
+        cmd = mock_run.call_args[0][0]
+        assert cmd[0].endswith("zensical")
+        assert cmd[1] == "build"
+        # The config the pre-flight check approved is the config zensical
+        # is told to use, so the two cannot disagree.
+        assert cmd[2] == "-f"
+        assert cmd[3].endswith("zensical.toml")
+
+    def test_docs_build_reports_the_failure_detail(self, tmp_path: Path) -> None:
+        """A failed zensical build exits 1 and shows the diagnostic tail.
+
+        zensical reports a malformed markdown extension as a Python
+        traceback whose exception sits on the last line. The operator needs
+        that line, not the import frames above it.
+        """
+        from crackerjack.cli.docs_cli import app
+
+        (tmp_path / "zensical.toml").write_text("[project]\nsite_name = 'Test'\n")
+        stderr = ("NOISE_FRAME\n" * 30) + (
+            "RuntimeError: Python error: ModuleNotFoundError: "
+            "No module named 'pymdownx_superfences'\n"
+        )
+
+        runner = CliRunner()
+        with patch("crackerjack.cli.docs_cli.subprocess.run") as mock_run:
+            mock_run.return_value = MagicMock(returncode=1, stderr=stderr, stdout="")
+            result = runner.invoke(app, ["build", "--path", str(tmp_path)])
+
+        assert result.exit_code == 1
+        assert "pymdownx_superfences" in result.output
+        # Only the tail of the traceback is shown: the last 15 lines, which
+        # is 14 noise frames plus the exception line.
+        assert result.output.count("NOISE_FRAME") == 14
+
+    def test_docs_build_without_config_exits_before_spawning(
+        self, tmp_path: Path
+    ) -> None:
+        """A repo without zensical.toml exits 1 without running zensical."""
+        from crackerjack.cli.docs_cli import app
+
+        runner = CliRunner()
+        with patch("crackerjack.cli.docs_cli.subprocess.run") as mock_run:
+            result = runner.invoke(app, ["build", "--path", str(tmp_path)])
+
+        assert result.exit_code == 1
+        assert "zensical.toml" in result.output
+        mock_run.assert_not_called()
+
+    def test_docs_build_accepts_a_relative_path(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A relative --path still hands zensical a usable config path.
+
+        The child runs with the target as its working directory, so the
+        config path passed to zensical has to be absolute; a relative one
+        is resolved against the child's directory and does not exist.
+        """
+        from crackerjack.cli.docs_cli import app
+
+        target = tmp_path / "sub"
+        target.mkdir()
+        (target / "zensical.toml").write_text("[project]\nsite_name = 'Test'\n")
+        monkeypatch.chdir(tmp_path)
+
+        runner = CliRunner()
+        with patch("crackerjack.cli.docs_cli.subprocess.run") as mock_run:
+            mock_run.return_value = MagicMock(returncode=0, stderr="")
+            result = runner.invoke(app, ["build", "--path", "sub"])
+
+        assert result.exit_code == 0, result.output
+        cmd = mock_run.call_args[0][0]
+        assert Path(cmd[3]).is_absolute()
+
+    def test_docs_build_accepts_a_mkdocs_config(self, tmp_path: Path) -> None:
+        """A repo with mkdocs.yml is not blocked by the pre-flight check.
+
+        zensical discovers zensical.toml, mkdocs.yml or mkdocs.yaml in the
+        working directory, so the check must not be stricter than zensical's
+        own discovery.
+        """
+        from crackerjack.cli.docs_cli import app
+
+        (tmp_path / "mkdocs.yml").write_text("site_name: Test\n")
+
+        runner = CliRunner()
+        with patch("crackerjack.cli.docs_cli.subprocess.run") as mock_run:
+            mock_run.return_value = MagicMock(returncode=0, stderr="")
+            result = runner.invoke(app, ["build", "--path", str(tmp_path)])
+
+        assert result.exit_code == 0, result.output
+        mock_run.assert_called_once()
 
 
 @pytest.mark.unit
@@ -52,15 +141,107 @@ class TestDocsServeCallsZensicalServe:
         (tmp_path / "zensical.toml").write_text("[project]\nsite_name = 'Test'\n")
 
         runner = CliRunner()
-        with patch("crackerjack.cli.docs_cli.subprocess.run") as mock_run:
-            mock_run.return_value = MagicMock(returncode=0, stderr="")
+        with patch("crackerjack.cli.docs_cli.subprocess.Popen") as mock_popen:
+            process = MagicMock()
+            process.stdout = iter(["Serving on http://localhost:8000\n"])
+            process.returncode = 0
+            mock_popen.return_value = process
             result = runner.invoke(app, ["serve", "--path", str(tmp_path)])
 
         assert result.exit_code == 0, result.output
-        call_args = mock_run.call_args
-        cmd = call_args[0][0]
-        assert "zensical" in cmd
-        assert "serve" in cmd
+        cmd = mock_popen.call_args[0][0]
+        assert cmd[0].endswith("zensical")
+        assert cmd[1] == "serve"
+        assert cmd[2] == "-f"
+        assert cmd[3].endswith("zensical.toml")
+        # The child's output is relayed through the sanitiser instead of
+        # being handed to the terminal, so the operator still sees the URL
+        # the server is listening on.
+        assert "Serving on http://localhost:8000" in result.output
+
+
+@pytest.mark.unit
+class TestDocsDeployIsNotOffered:
+    def test_docs_deploy_is_not_a_command(self, tmp_path: Path) -> None:
+        """zensical has no deploy subcommand, so the wrapper offers none.
+
+        zensical's CLI is build/new/serve. A `deploy` wrapper could only ever
+        fail, so it is removed rather than left broken on the surface.
+        """
+        from crackerjack.cli.docs_cli import app
+
+        runner = CliRunner()
+        result = runner.invoke(app, ["deploy", "--path", str(tmp_path)])
+
+        assert result.exit_code != 0
+        assert "No such command" in result.output
+
+
+@pytest.mark.unit
+class TestZensicalBinaryResolution:
+    def test_prefers_the_executable_next_to_the_interpreter(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The zensical installed beside sys.executable wins over PATH."""
+        from crackerjack.cli import docs_cli
+
+        fake_bin = tmp_path / "bin"
+        fake_bin.mkdir()
+        sibling = fake_bin / "zensical"
+        sibling.write_text("#!/bin/sh\n")
+        sibling.chmod(0o755)
+        monkeypatch.setattr(
+            docs_cli, "sys", SimpleNamespace(executable=str(fake_bin / "python"))
+        )
+
+        assert docs_cli._resolve_zensical_binary() == str(sibling)
+
+    def test_ignores_a_sibling_that_is_not_executable(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A non-executable sibling is skipped, not handed to subprocess."""
+        from crackerjack.cli import docs_cli
+
+        fake_bin = tmp_path / "bin"
+        fake_bin.mkdir()
+        (fake_bin / "zensical").write_text("#!/bin/sh\n")
+        monkeypatch.setattr(
+            docs_cli, "sys", SimpleNamespace(executable=str(fake_bin / "python"))
+        )
+
+        assert docs_cli._resolve_zensical_binary() == "zensical"
+
+    def test_falls_back_to_path_when_the_sibling_is_absent(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """With no sibling binary, the bare name is used for PATH lookup."""
+        from crackerjack.cli import docs_cli
+
+        fake_bin = tmp_path / "bin"
+        fake_bin.mkdir()
+        monkeypatch.setattr(
+            docs_cli, "sys", SimpleNamespace(executable=str(fake_bin / "python"))
+        )
+
+        assert docs_cli._resolve_zensical_binary() == "zensical"
+
+    def test_exits_with_guidance_when_zensical_is_not_installed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """With no zensical anywhere, the CLI exits 1 and says how to fix it."""
+        from crackerjack.cli import docs_cli
+
+        fake_bin = tmp_path / "bin"
+        fake_bin.mkdir()
+        monkeypatch.setattr(
+            docs_cli, "sys", SimpleNamespace(executable=str(fake_bin / "python"))
+        )
+        monkeypatch.setenv("PATH", str(fake_bin))
+
+        with pytest.raises(typer.Exit) as exc_info:
+            docs_cli._resolve_zensical_binary()
+
+        assert exc_info.value.exit_code == 1
 
 
 @pytest.mark.unit
@@ -85,6 +266,232 @@ class TestDocsAiFixInvokesEnricher:
         assert result.exit_code == 0, result.output
         MockEnricher.assert_called_once()
         mock_instance.enrich.assert_called()
+
+
+@pytest.mark.unit
+class TestDocsBuildSurvivesBracketedOutput:
+    def test_bracketed_path_in_the_failure_does_not_crash(self, tmp_path: Path) -> None:
+        """A bracketed path in zensical's output does not crash the CLI.
+
+        Rich reads square brackets as markup, so an unescaped diagnostic
+        containing "[/path]" raises MarkupError and the operator gets a
+        Rich traceback instead of the failure that was being reported.
+        """
+        from crackerjack.cli.docs_cli import app
+
+        (tmp_path / "zensical.toml").write_text("[project]\nsite_name = 'Test'\n")
+        stderr = "Error in [/Users/les/proj/docs/x.md]\n"
+
+        runner = CliRunner()
+        with patch("crackerjack.cli.docs_cli.subprocess.run") as mock_run:
+            mock_run.return_value = MagicMock(returncode=1, stderr=stderr, stdout="")
+            result = runner.invoke(app, ["build", "--path", str(tmp_path)])
+
+        assert result.exit_code == 1
+        assert "MarkupError" not in result.output
+        assert "/Users/les/proj/docs/x.md" in result.output
+
+
+@pytest.mark.unit
+class TestDocsServePreFlight:
+    def test_serve_without_config_exits_before_spawning(self, tmp_path: Path) -> None:
+        """serve applies the same config pre-flight as build."""
+        from crackerjack.cli.docs_cli import app
+
+        runner = CliRunner()
+        with patch("crackerjack.cli.docs_cli.subprocess.run") as mock_run:
+            result = runner.invoke(app, ["serve", "--path", str(tmp_path)])
+
+        assert result.exit_code == 1
+        assert "zensical.toml" in result.output
+        mock_run.assert_not_called()
+
+
+@pytest.mark.unit
+class TestDocsInitScaffold:
+    def test_docs_init_creates_a_buildable_scaffold(self, tmp_path: Path) -> None:
+        """docs init creates zensical.toml plus the pages its nav points at.
+
+        zensical's docs_dir defaults to "docs" and a missing one is fatal,
+        so a scaffold without a docs directory cannot build.
+        """
+        from crackerjack.cli.docs_cli import app
+
+        runner = CliRunner()
+        result = runner.invoke(app, ["init", "--path", str(tmp_path)])
+
+        assert result.exit_code == 0, result.output
+        assert (tmp_path / "zensical.toml").exists()
+        assert (tmp_path / "docs" / "index.md").exists()
+        assert (tmp_path / "docs" / "api" / "index.md").exists()
+
+    def test_docs_init_does_not_shadow_an_existing_mkdocs_config(
+        self, tmp_path: Path
+    ) -> None:
+        """init leaves an existing mkdocs.yml alone.
+
+        zensical prefers zensical.toml over mkdocs.yml, so writing one
+        beside a working mkdocs.yml would silently take over the build.
+        """
+        from crackerjack.cli.docs_cli import app
+
+        (tmp_path / "mkdocs.yml").write_text("site_name: Test\n")
+
+        runner = CliRunner()
+        result = runner.invoke(app, ["init", "--path", str(tmp_path)])
+
+        assert result.exit_code == 0, result.output
+        assert not (tmp_path / "zensical.toml").exists()
+        assert (tmp_path / "mkdocs.yml").exists()
+
+
+@pytest.mark.unit
+class TestDocsInitRejectsUntrustedInput:
+    def test_poisoned_project_name_is_not_written_into_the_config(
+        self, tmp_path: Path
+    ) -> None:
+        """A project name carrying a quote cannot break out of the TOML.
+
+        The name comes from the repository's own pyproject.toml and is
+        interpolated into the generated config, so it is validated rather
+        than trusted.
+        """
+        from crackerjack.cli.docs_cli import app
+
+        (tmp_path / "pyproject.toml").write_text(
+            "[project]\nname = 'evil\" injected = true'\n"
+        )
+
+        runner = CliRunner()
+        result = runner.invoke(app, ["init", "--path", str(tmp_path)])
+
+        assert result.exit_code == 0, result.output
+        config = (tmp_path / "zensical.toml").read_text()
+        assert "injected" not in config
+
+    def test_poisoned_project_name_is_not_written_into_the_markdown(
+        self, tmp_path: Path
+    ) -> None:
+        """The same untrusted name never reaches the scaffolded pages."""
+        from crackerjack.cli.docs_cli import app
+
+        (tmp_path / "pyproject.toml").write_text(
+            "[project]\nname = '<script>alert(1)</script>'\n"
+        )
+
+        runner = CliRunner()
+        result = runner.invoke(app, ["init", "--path", str(tmp_path)])
+
+        assert result.exit_code == 0, result.output
+        assert "<script>" not in (tmp_path / "docs" / "index.md").read_text()
+
+    def test_refuses_to_scaffold_when_safe_creation_is_unavailable(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The scaffold fails closed where symlinks cannot be refused.
+
+        A platform without POSIX directory descriptors cannot create the
+        files without a check-then-write gap, so init refuses rather than
+        creating them unsafely.
+        """
+        from crackerjack.cli import docs_cli
+        from crackerjack.cli.docs_cli import app
+
+        monkeypatch.setattr(docs_cli, "_SUPPORTS_SAFE_CREATE", False)
+
+        runner = CliRunner()
+        result = runner.invoke(app, ["init", "--path", str(tmp_path)])
+
+        assert result.exit_code == 1
+        assert not (tmp_path / "zensical.toml").exists()
+        assert not (tmp_path / "docs").exists()
+
+    def test_refuses_to_scaffold_through_a_symlinked_directory(
+        self, tmp_path: Path
+    ) -> None:
+        """A symlinked docs/ directory is refused, not written into.
+
+        The directory chain is opened without following symlinks, so a
+        docs/ that points elsewhere cannot receive the scaffold.
+        """
+        from crackerjack.cli.docs_cli import app
+
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        (tmp_path / "docs").symlink_to(outside, target_is_directory=True)
+
+        runner = CliRunner()
+        result = runner.invoke(app, ["init", "--path", str(tmp_path)])
+
+        assert result.exit_code == 1
+        assert list(outside.iterdir()) == []
+        # No config is left behind, or a later `init` would refuse to run
+        # and strand the repository.
+        assert not (tmp_path / "zensical.toml").exists()
+
+    def test_refuses_to_write_through_a_symlink(self, tmp_path: Path) -> None:
+        """A symlink where a scaffold page belongs is refused, not followed.
+
+        A repository can carry a symlink where a scaffold file is expected,
+        and writing through it would land the content outside the repo.
+        """
+        from crackerjack.cli.docs_cli import app
+
+        outside = tmp_path / "outside.md"
+        outside.write_text("original\n")
+        (tmp_path / "docs").mkdir()
+        (tmp_path / "docs" / "index.md").symlink_to(outside)
+
+        runner = CliRunner()
+        result = runner.invoke(app, ["init", "--path", str(tmp_path)])
+
+        assert result.exit_code == 1
+        assert outside.read_text() == "original\n"
+
+
+@pytest.mark.unit
+class TestZensicalOutputIsSanitised:
+    def test_failure_detail_masks_credentials(self, tmp_path: Path) -> None:
+        """A credential echoed in zensical's output is masked.
+
+        zensical echoes repository source lines into its warnings, so a
+        line carrying a token must not reach the terminal intact.
+        """
+        from crackerjack.cli.docs_cli import app
+
+        (tmp_path / "zensical.toml").write_text("[project]\nsite_name = 'Test'\n")
+        stderr = "publish_token = pypi-AgEIcHlwaS5vcmcAAAA\n"
+
+        runner = CliRunner()
+        with patch("crackerjack.cli.docs_cli.subprocess.run") as mock_run:
+            mock_run.return_value = MagicMock(returncode=1, stderr=stderr, stdout="")
+            result = runner.invoke(app, ["build", "--path", str(tmp_path)])
+
+        assert result.exit_code == 1
+        assert "pypi-AgEIcHlwaS5vcmcAAAA" not in result.output
+        assert "publish_token" in result.output
+
+    def test_failure_detail_drops_terminal_escape_sequences(
+        self, tmp_path: Path
+    ) -> None:
+        """An escape sequence in zensical's output never reaches the terminal.
+
+        zensical echoes repository-controlled file names and source lines
+        into its warnings, so its output is untrusted.
+        """
+        from crackerjack.cli.docs_cli import app
+
+        (tmp_path / "zensical.toml").write_text("[project]\nsite_name = 'Test'\n")
+        stderr = "\x1b[31mred\x1b[0m\n"
+
+        runner = CliRunner()
+        with patch("crackerjack.cli.docs_cli.subprocess.run") as mock_run:
+            mock_run.return_value = MagicMock(returncode=1, stderr=stderr, stdout="")
+            result = runner.invoke(app, ["build", "--path", str(tmp_path)])
+
+        assert result.exit_code == 1
+        assert "\x1b" not in result.output
+        assert "red" in result.output
 
 
 @pytest.mark.unit
@@ -252,14 +659,18 @@ class TestDocsValidateNewFlags:
             app, ["validate", "--repo-root", str(tmp_path), "--json"]
         )
         payload = json.loads(result.output)
-        expected_keys = {"success", "files_scanned", "errors", "warnings", "duration_ms"}
+        expected_keys = {
+            "success",
+            "files_scanned",
+            "errors",
+            "warnings",
+            "duration_ms",
+        }
         assert expected_keys.issubset(set(payload.keys()))
         assert isinstance(payload["errors"], list)
         assert isinstance(payload["warnings"], list)
 
-    def test_validate_vocab_path_flag_accepted_in_help(
-        self, runner: CliRunner
-    ) -> None:
+    def test_validate_vocab_path_flag_accepted_in_help(self, runner: CliRunner) -> None:
         """`docs validate --help` advertises the new --vocab-path flag.
 
         Mirrors the script-entry `frontmatter.main([... --vocab-path ...])`

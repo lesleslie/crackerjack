@@ -17,8 +17,31 @@ primary = "deep-purple"
 scheme = "slate"
 primary = "deep-purple"
 
-[project.markdown_extensions.pymdownx_superfences]
-custom_fences = [{ name = "mermaid", class = "mermaid", format = "fence_code_format" }]
+# Deliberately no `markdown_extensions` block here.
+#
+# zensical reads markdown_extensions as a REPLACEMENT, not an addition
+# (zensical/config.py:982-985): declaring one discards the 22-extension
+# default set and uses only what you declare. The default set already
+# carries the mermaid fence — "pymdownx.superfences" with
+# custom_fences [{name: "mermaid", class: "mermaid"}] — and pymdownx
+# superfences defaults a fence's format to fence_code_format when the
+# key is absent (pymdownx/superfences.py:296), so the fence works
+# out of the box. The default set also carries pymdownx.highlight for
+# inline code, admonition, pymdownx.tabbed, pymdownx.emoji and the
+# rest, all of which this docs tree uses.
+#
+# The block that used to live here declared a flat
+# `[project.markdown_extensions.pymdownx_superfences]` key. zensical
+# rewrites a nested `pymdownx` table into the dotted module path
+# Python-Markdown imports, so a flat key keeps the underscore and
+# Python-Markdown tries to import the module "pymdownx_superfences":
+# the build died with ModuleNotFoundError.
+#
+# If a custom fence is ever needed, it must be a NESTED table and the
+# full extension set must be listed alongside it:
+#
+#   [project.markdown_extensions.pymdownx.superfences]
+#   custom_fences = [{ name = "mermaid", class = "mermaid" }]
 
 [[project.nav]]
 Home = "index.md"
