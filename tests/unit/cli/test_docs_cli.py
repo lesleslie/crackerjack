@@ -12,6 +12,18 @@ import typer
 from typer.testing import CliRunner
 
 
+def _mentions(output: str, needle: str) -> bool:
+    """Whether *needle* appears in *output*, ignoring how it is laid out.
+
+    Rich wraps the CLI's output at the console width, and it folds a word
+    longer than that width, so where a phrase or a path is split depends
+    on the length of the machine's temporary directory. Comparing with
+    the whitespace removed from both sides tests the content rather than
+    the layout.
+    """
+    return "".join(needle.split()) in "".join(output.split())
+
+
 @pytest.mark.unit
 class TestDocsInitCreatesZensicalToml:
     def test_docs_init_creates_zensical_toml(self, tmp_path: Path) -> None:
@@ -68,7 +80,7 @@ class TestDocsBuildCallsZensicalBuild:
             result = runner.invoke(app, ["build", "--path", str(tmp_path)])
 
         assert result.exit_code == 1
-        assert "pymdownx_superfences" in result.output
+        assert _mentions(result.output, "pymdownx_superfences")
         # Only the tail of the traceback is shown: the last 15 lines, which
         # is 14 noise frames plus the exception line.
         assert result.output.count("NOISE_FRAME") == 14
@@ -84,7 +96,7 @@ class TestDocsBuildCallsZensicalBuild:
             result = runner.invoke(app, ["build", "--path", str(tmp_path)])
 
         assert result.exit_code == 1
-        assert "zensical.toml" in result.output
+        assert _mentions(result.output, "No zensical config")
         mock_run.assert_not_called()
 
     def test_docs_build_accepts_a_relative_path(
@@ -157,7 +169,7 @@ class TestDocsServeCallsZensicalServe:
         # The child's output is relayed through the sanitiser instead of
         # being handed to the terminal, so the operator still sees the URL
         # the server is listening on.
-        assert "Serving on http://localhost:8000" in result.output
+        assert _mentions(result.output, "Serving on http://localhost:8000")
 
 
 @pytest.mark.unit
@@ -174,7 +186,7 @@ class TestDocsDeployIsNotOffered:
         result = runner.invoke(app, ["deploy", "--path", str(tmp_path)])
 
         assert result.exit_code != 0
-        assert "No such command" in result.output
+        assert _mentions(result.output, "No such command")
 
 
 @pytest.mark.unit
@@ -288,8 +300,8 @@ class TestDocsBuildSurvivesBracketedOutput:
             result = runner.invoke(app, ["build", "--path", str(tmp_path)])
 
         assert result.exit_code == 1
-        assert "MarkupError" not in result.output
-        assert "/Users/les/proj/docs/x.md" in result.output
+        assert not _mentions(result.output, "MarkupError")
+        assert _mentions(result.output, "/Users/les/proj/docs/x.md")
 
 
 @pytest.mark.unit
@@ -303,7 +315,7 @@ class TestDocsServePreFlight:
             result = runner.invoke(app, ["serve", "--path", str(tmp_path)])
 
         assert result.exit_code == 1
-        assert "zensical.toml" in result.output
+        assert _mentions(result.output, "No zensical config")
         mock_run.assert_not_called()
 
 
@@ -468,8 +480,8 @@ class TestZensicalOutputIsSanitised:
             result = runner.invoke(app, ["build", "--path", str(tmp_path)])
 
         assert result.exit_code == 1
-        assert "pypi-AgEIcHlwaS5vcmcAAAA" not in result.output
-        assert "publish_token" in result.output
+        assert not _mentions(result.output, "pypi-AgEIcHlwaS5vcmcAAAA")
+        assert _mentions(result.output, "publish_token")
 
     def test_failure_detail_drops_terminal_escape_sequences(
         self, tmp_path: Path
@@ -490,8 +502,187 @@ class TestZensicalOutputIsSanitised:
             result = runner.invoke(app, ["build", "--path", str(tmp_path)])
 
         assert result.exit_code == 1
-        assert "\x1b" not in result.output
-        assert "red" in result.output
+        assert not _mentions(result.output, "\x1b")
+        assert _mentions(result.output, "red")
+
+
+@pytest.mark.unit
+class TestScaffoldWriteFailures:
+    def test_a_file_that_cannot_be_written_is_removed(self, tmp_path: Path) -> None:
+        """A failed write leaves no file behind.
+
+        An empty config would stop init from running again, because init
+        refuses when a config already exists, stranding the repository.
+        """
+        from crackerjack.cli.docs_cli import _create_scaffold_file
+
+        with patch("crackerjack.cli.docs_cli.os.fdopen", side_effect=OSError("boom")):
+            with pytest.raises(OSError):
+                _create_scaffold_file(
+                    tmp_path, Path("zensical.toml"), "site_name = 'Test'\n"
+                )
+
+        assert not (tmp_path / "zensical.toml").exists()
+
+
+@pytest.mark.unit
+class TestSafeOutputServiceInjection:
+    def test_an_injected_service_is_used(self) -> None:
+        """The caller can supply the service, so a stream resolves it once."""
+        from crackerjack.cli.docs_cli import _safe_output
+        from crackerjack.models.protocols import SecurityServiceProtocol
+
+        service = MagicMock(spec=SecurityServiceProtocol)
+        service.mask_tokens.return_value = "hello"
+
+        result = _safe_output("hello", service)
+
+        service.mask_tokens.assert_called_once_with("hello")
+        assert "hello" in result
+
+
+@pytest.mark.unit
+class TestDocsCheckConfigGate:
+    def test_check_accepts_a_mkdocs_config(self, tmp_path: Path) -> None:
+        """A repo with mkdocs.yml passes the config gate.
+
+        zensical accepts mkdocs.yml, so telling such a repo to run init —
+        which then refuses, because a config is already there — would be
+        a loop with no way out of it.
+        """
+        from crackerjack.cli.docs_cli import app
+
+        (tmp_path / "mkdocs.yml").write_text("site_name: Test\n")
+
+        runner = CliRunner()
+        result = runner.invoke(app, ["check", "--path", str(tmp_path)])
+
+        assert result.exit_code == 0, result.output
+        assert not _mentions(result.output, "No zensical config found")
+
+    def test_check_without_config_points_at_init(self, tmp_path: Path) -> None:
+        """With no config at all, check says which command creates one."""
+        from crackerjack.cli.docs_cli import app
+
+        runner = CliRunner()
+        result = runner.invoke(app, ["check", "--path", str(tmp_path)])
+
+        assert result.exit_code == 1
+        assert _mentions(result.output, "No zensical config found")
+        assert _mentions(result.output, "crackerjack docs init")
+
+
+@pytest.mark.unit
+class TestDocsInitReportsEveryFile:
+    def test_init_names_the_pages_it_created(self, tmp_path: Path) -> None:
+        """init reports the scaffold pages, not only the config.
+
+        init writes three files; naming one of them left the other two
+        invisible to the operator.
+        """
+        from crackerjack.cli.docs_cli import app
+
+        runner = CliRunner()
+        result = runner.invoke(app, ["init", "--path", str(tmp_path)])
+
+        assert result.exit_code == 0, result.output
+        assert _mentions(result.output, "zensical.toml")
+        assert _mentions(result.output, "docs/index.md")
+        assert _mentions(result.output, "docs/api/index.md")
+
+    def test_init_does_not_claim_a_page_it_left_alone(self, tmp_path: Path) -> None:
+        """init reports only the files it actually created.
+
+        A page that already existed is deliberately left untouched, so
+        claiming it was created would misreport what happened.
+        """
+        from crackerjack.cli.docs_cli import app
+
+        (tmp_path / "docs").mkdir()
+        (tmp_path / "docs" / "index.md").write_text("# existing\n")
+
+        runner = CliRunner()
+        result = runner.invoke(app, ["init", "--path", str(tmp_path)])
+
+        assert result.exit_code == 0, result.output
+        assert (tmp_path / "docs" / "index.md").read_text() == "# existing\n"
+        assert not _mentions(result.output, "docs/index.md")
+        assert _mentions(result.output, "docs/api/index.md")
+
+    def test_init_reports_nothing_when_every_file_was_left_alone(
+        self, tmp_path: Path
+    ) -> None:
+        """The "already in place" report is reachable and honest.
+
+        The config normally cannot be present when init reaches the
+        scaffold, because init returns early when a regular file of that
+        name is there, but it can appear between the check and the write.
+        The report must not claim to have created a file it did not.
+        """
+        from crackerjack.cli import docs_cli
+        from crackerjack.cli.docs_cli import app
+
+        with patch.object(docs_cli, "_create_scaffold_file", return_value=False):
+            runner = CliRunner()
+            result = runner.invoke(app, ["init", "--path", str(tmp_path)])
+
+        assert result.exit_code == 0, result.output
+        assert _mentions(result.output, "Documentation scaffold already in place.")
+        assert not _mentions(result.output, "Created")
+
+    def test_init_refuses_a_config_name_taken_by_a_directory(
+        self, tmp_path: Path
+    ) -> None:
+        """A name that is present but is not a file is reported, not ignored.
+
+        Scaffolding around it would leave a repository that `docs build`
+        refuses and that `docs init` keeps reporting as fine, so the
+        operator is told what is in the way before anything is written.
+        """
+        from crackerjack.cli.docs_cli import app
+
+        (tmp_path / "zensical.toml").mkdir()
+
+        runner = CliRunner()
+        result = runner.invoke(app, ["init", "--path", str(tmp_path)])
+
+        assert result.exit_code == 1
+        assert _mentions(result.output, "not a regular file")
+        assert not (tmp_path / "docs").exists()
+
+    def test_init_replaces_an_unusable_project_name(self, tmp_path: Path) -> None:
+        """A project name that cannot be written safely is replaced.
+
+        The validator rejects a name carrying a quote, a backslash or
+        whitespace, and the scaffold falls back to the directory name.
+        """
+        from crackerjack.cli.docs_cli import app
+
+        (tmp_path / "pyproject.toml").write_text(
+            '[project]\nname = "not a valid name"\n'
+        )
+
+        runner = CliRunner()
+        result = runner.invoke(app, ["init", "--path", str(tmp_path)])
+
+        assert result.exit_code == 0, result.output
+        assert "not a valid name" not in (tmp_path / "zensical.toml").read_text()
+        assert _mentions(result.output, "is not a usable site name")
+
+    def test_init_falls_back_to_a_fixed_name(self, tmp_path: Path) -> None:
+        """With no usable name at all, the scaffold uses a fixed one."""
+        from crackerjack.cli.docs_cli import app
+
+        target = tmp_path / "not valid"
+        target.mkdir()
+        (target / "pyproject.toml").write_text('[project]\nname = "also not valid"\n')
+
+        runner = CliRunner()
+        result = runner.invoke(app, ["init", "--path", str(target)])
+
+        assert result.exit_code == 0, result.output
+        assert 'site_name = "project"' in (target / "zensical.toml").read_text()
+        assert _mentions(result.output, "is not a usable site name")
 
 
 @pytest.mark.unit
@@ -683,7 +874,7 @@ class TestDocsValidateNewFlags:
 
         result = runner.invoke(app, ["validate", "--help"])
         assert result.exit_code == 0, result.output
-        assert "--vocab-path" in result.output
+        assert _mentions(result.output, "--vocab-path")
 
     def test_validate_vocab_path_propagates_missing_file(
         self, runner: CliRunner, tmp_path: Path

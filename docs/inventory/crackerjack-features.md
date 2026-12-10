@@ -469,7 +469,7 @@ can never succeed.
 | `crackerjack hypothesis-lock` | CLI | WORKS | subcommand group renders | `specs/2026-07-08-fix-sandbox-integration-design.md` | — |
 | `crackerjack skills refresh` | CLI | WORKS | the one real subcommand | `plans/2026-10-28-oneiric-action-kit-adoption.md` | — |
 | `crackerjack mcp` | CLI | WORKS | start/stop/status for the MCP server | — | — |
-| `crackerjack docs` | CLI | WORKS | `docs build` renders the 69-page site; `docs deploy` removed (zensical has no such subcommand) | — | — |
+| `crackerjack docs` | CLI | WORKS | `docs build` renders the Markdown under `docs/` as a static site — 214 content pages, counted from a build on 2026-12-09: 215 `.md` files under `docs/` excluding `.archive/`, less the `docs/README.md`/`docs/index.md` collision that share one page, giving 214 (zensical also writes a `404.html`, which is an error page rather than content); the nav lists 3 entries, so most pages are reached by URL rather than from the nav; `docs deploy` removed (zensical has no such subcommand) | — | — |
 | `crackerjack gitignore` | CLI | WORKS | — | `plans/2026-09-07-bodai-shared-gitignore-snippet.md` | — |
 | `crackerjack shell` | CLI | WORKS | — | — | — |
 | `crackerjack start` / `stop` / `restart` | CLI | WORKS | server lifecycle | — | — |

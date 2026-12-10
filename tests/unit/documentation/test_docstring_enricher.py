@@ -204,7 +204,7 @@ class TestDocsCheckFailsWhenNoZensicalToml:
         from crackerjack.documentation.docstring_enricher import check_docs_quality
 
         result = check_docs_quality(tmp_path)
-        assert result.zensical_toml_present is False
+        assert result.zensical_config_present is False
         assert result.passed is False
 
 

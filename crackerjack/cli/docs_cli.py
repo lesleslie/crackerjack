@@ -19,6 +19,10 @@ from crackerjack.documentation.docstring_enricher import (
     DocstringEnricher,
     check_docs_quality,
 )
+from crackerjack.documentation.zensical_config import (
+    ZENSICAL_CONFIG_NAMES,
+    find_zensical_config,
+)
 from crackerjack.models.protocols import SecurityServiceProtocol
 from crackerjack.services.frontmatter_validator import (
     FrontmatterValidationError,
@@ -108,9 +112,21 @@ def _project_name(path: Path) -> str:
         with suppress(Exception), pyproject.open("rb") as f:
             candidate = tomllib.load(f).get("project", {}).get("name", path.name)
             raw = candidate if isinstance(candidate, str) else path.name
-    return (
-        _sanitized_project_name(raw) or _sanitized_project_name(path.name) or "project"
+    sanitized = _sanitized_project_name(raw)
+    if sanitized is not None:
+        return sanitized
+    fallback = _sanitized_project_name(path.name)
+    if fallback is not None:
+        console.print(
+            f"[yellow]Project name {escape(repr(raw))} is not a usable site "
+            f"name; using {escape(repr(fallback))} instead.[/yellow]"
+        )
+        return fallback
+    console.print(
+        f"[yellow]Project name {escape(repr(raw))} is not a usable site "
+        "name; using 'project' instead.[/yellow]"
     )
+    return "project"
 
 
 def _resolve_security_service() -> SecurityServiceProtocol:
@@ -124,7 +140,7 @@ def _resolve_security_service() -> SecurityServiceProtocol:
     return SecurityService()
 
 
-def _safe_output(value: object) -> str:
+def _safe_output(value: object, security: SecurityServiceProtocol | None = None) -> str:
     """Render a value for the terminal, safely.
 
     zensical echoes repository-controlled file names and source lines into
@@ -134,8 +150,16 @@ def _safe_output(value: object) -> str:
     escape sequence would be handed straight to the terminal. Credentials
     are masked, control characters other than newline are dropped, and the
     markup is escaped, so the value is printed as text.
+
+    The house masker blanks any run of 32 characters, so a commit hash in
+    a build warning is masked along with a credential. That is the house
+    behaviour and is left alone here; narrowing it is the operator's call.
+
+    *security* lets a caller resolve the service once and reuse it, which
+    matters when this runs per line of streamed output.
     """
-    text = _resolve_security_service().mask_tokens(str(value))
+    service = security if security is not None else _resolve_security_service()
+    text = service.mask_tokens(str(value))
     text = "".join(
         character for character in text if character.isprintable() or character == "\n"
     )
@@ -232,7 +256,21 @@ def _create_scaffold_file(root: Path, relative: Path, content: str) -> bool:
                 raise _SymlinkRefused(root / relative) from None
             return False
         try:
-            with os.fdopen(file_fd, "w", encoding="utf-8") as handle:
+            handle = os.fdopen(file_fd, "w", encoding="utf-8")
+        except BaseException:
+            # fdopen takes ownership of the descriptor only once it
+            # succeeds, so a failure here would leak it. The close is
+            # suppressed because fdopen may have closed it already, and
+            # that error must not replace the original one. The file is
+            # removed as well: the open above created it, and an empty
+            # config left behind would stop init from running again.
+            with suppress(OSError):
+                os.close(file_fd)
+            with suppress(OSError):
+                os.unlink(relative.name, dir_fd=parent_fd)
+            raise
+        try:
+            with handle:
                 handle.write(content)
         except BaseException:
             with suppress(OSError):
@@ -306,6 +344,9 @@ def _stream_zensical(args: list[str], path: Path) -> int:
     through the same sanitiser as the failure path rather than handed to
     the terminal directly. Returns the child's exit code.
     """
+    # The service is resolved before the child starts: a failure here
+    # would otherwise orphan an already-running zensical serve.
+    security = _resolve_security_service()
     process = subprocess.Popen(
         [_resolve_zensical_binary(), *args],
         cwd=path,
@@ -317,28 +358,13 @@ def _stream_zensical(args: list[str], path: Path) -> int:
     try:
         if process.stdout is not None:
             for line in process.stdout:
-                console.print(_safe_output(line.rstrip("\n")))
+                console.print(_safe_output(line.rstrip("\n"), security))
     except KeyboardInterrupt:
         process.terminate()
         raise
     finally:
         process.wait()
     return process.returncode
-
-
-def _find_zensical_config(path: Path) -> Path | None:
-    """Return the config file zensical would pick up in *path*, if any.
-
-    zensical discovers its config by looking for these three names in the
-    current working directory (zensical/main.py), in that order. The
-    pre-flight check mirrors that exactly, so it never blocks a build that
-    zensical itself would have run.
-    """
-    for name in ("zensical.toml", "mkdocs.yml", "mkdocs.yaml"):
-        candidate = path / name
-        if candidate.is_file():
-            return candidate
-    return None
 
 
 def _require_zensical_config(path: Path) -> Path:
@@ -348,10 +374,10 @@ def _require_zensical_config(path: Path) -> Path:
     its working directory, so a relative config path would be resolved
     against that directory instead of the one the command ran from.
     """
-    config = _find_zensical_config(path)
+    config = find_zensical_config(path)
     if config is None:
         console.print(
-            f"[red]No zensical.toml in {redact_path(path)}[/red]"
+            f"[red]No zensical config in {redact_path(path)}[/red]"
             " — run: crackerjack docs init"
         )
         raise typer.Exit(1)
@@ -362,33 +388,44 @@ def _require_zensical_config(path: Path) -> Path:
 def init(
     path: Path = typer.Option(Path.cwd(), "--path", help="Repo root to scaffold"),
 ) -> None:
-    toml_path = path / "zensical.toml"
-    existing = _find_zensical_config(path)
+    existing = find_zensical_config(path)
     if existing is not None:
         console.print(
             f"[yellow]{existing.name} already exists at {redact_path(existing)}[/yellow]"
         )
         raise typer.Exit(0)
+    # A name that is present but is not a regular file -- a directory,
+    # say -- is not a config. Scaffolding around it would leave a
+    # repository that `docs build` refuses and that `docs init` keeps
+    # reporting as fine, so say what is wrong instead.
+    for name in ZENSICAL_CONFIG_NAMES:
+        occupied = path / name
+        if occupied.exists():
+            console.print(
+                f"[red]{name} exists but is not a regular file[/red] — "
+                "remove it or rename it, then run: crackerjack docs init"
+            )
+            raise typer.Exit(1)
     if not path.is_dir():
         console.print(f"[red]{redact_path(path)} is not a directory[/red]")
         raise typer.Exit(1)
     name = _project_name(path)
+    pages_created: list[str] = []
+    config_created = False
     try:
         # zensical's docs_dir defaults to "docs" and a missing one is
         # fatal (zensical/config.py), so scaffold the pages the nav points
         # at. A scaffold that cannot build is not a scaffold.
-        _create_scaffold_file(
-            path, Path("docs") / "index.md", _INDEX_MD_TEMPLATE.format(name=name)
-        )
-        _create_scaffold_file(
-            path,
-            Path("docs") / "api" / "index.md",
-            _API_INDEX_MD_TEMPLATE.format(name=name),
-        )
+        for relative, template in (
+            (Path("docs") / "index.md", _INDEX_MD_TEMPLATE),
+            (Path("docs") / "api" / "index.md", _API_INDEX_MD_TEMPLATE),
+        ):
+            if _create_scaffold_file(path, relative, template.format(name=name)):
+                pages_created.append(redact_path(path / relative))
         # The config is written last: it is what makes `init` refuse to run
         # again, so a scaffold that failed part way must not leave one
         # behind to strand the repository.
-        _create_scaffold_file(
+        config_created = _create_scaffold_file(
             path, Path("zensical.toml"), _ZENSICAL_TOML_TEMPLATE.format(name=name)
         )
     except _SymlinkRefused as exc:
@@ -400,13 +437,21 @@ def init(
         console.print(f"[red]cannot scaffold safely here:[/red] {exc}")
         raise typer.Exit(1) from None
 
-    console.print(f"[green]Created[/green] {redact_path(toml_path)}")
+    created = (
+        [redact_path(path / "zensical.toml")] if config_created else []
+    ) + pages_created
+    if created:
+        console.print("[green]Created[/green] " + ", ".join(created))
+    else:
+        console.print("[green]Documentation scaffold already in place.[/green]")
 
 
 @app.command()
 def build(
     path: Path = typer.Option(
-        Path.cwd(), "--path", help="Repo root with zensical.toml"
+        Path.cwd(),
+        "--path",
+        help="Repo root with a zensical config (zensical.toml, mkdocs.yml or mkdocs.yaml)",
     ),
 ) -> None:
     config = _require_zensical_config(path)
@@ -423,7 +468,9 @@ def build(
 @app.command()
 def serve(
     path: Path = typer.Option(
-        Path.cwd(), "--path", help="Repo root with zensical.toml"
+        Path.cwd(),
+        "--path",
+        help="Repo root with a zensical config (zensical.toml, mkdocs.yml or mkdocs.yaml)",
     ),
 ) -> None:
     config = _require_zensical_config(path)
@@ -449,8 +496,14 @@ def check(
         f"Docstring coverage: {result.documented_apis}/{result.total_public_apis} "
         f"({pct:.1f}%)"
     )
-    if not result.zensical_toml_present:
-        console.print("[red]zensical.toml not found — run: crackerjack docs init[/red]")
+    # The quality check already knows whether the repository holds a
+    # config zensical would pick up, so a repository that has a
+    # mkdocs.yml is not told to run init (which would refuse, because a
+    # config is already there).
+    if not result.zensical_config_present:
+        console.print(
+            "[red]No zensical config found — run: crackerjack docs init[/red]"
+        )
         raise typer.Exit(1)
     console.print("[green]Docs check passed.[/green]")
 

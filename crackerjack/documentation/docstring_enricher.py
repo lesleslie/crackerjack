@@ -8,6 +8,8 @@ from pathlib import Path
 import libcst as cst
 from oneiric.core.logging import get_logger
 
+from crackerjack.documentation.zensical_config import has_zensical_config
+
 logger = get_logger(__name__)
 
 CONFIDENCE_THRESHOLD = 0.8
@@ -32,7 +34,7 @@ class EnrichmentResult:
 
 @dataclass
 class DocsQualityResult:
-    zensical_toml_present: bool = False
+    zensical_config_present: bool = False
     total_public_apis: int = 0
     documented_apis: int = 0
     coverage_pct: float = 0.0
@@ -160,7 +162,7 @@ class DocstringEnricher:
 
 def check_docs_quality(repo_root: Path) -> DocsQualityResult:
     result = DocsQualityResult()
-    result.zensical_toml_present = (repo_root / "zensical.toml").exists()
+    result.zensical_config_present = has_zensical_config(repo_root)
 
     py_files = list(repo_root.rglob("*.py"))
     enricher = DocstringEnricher()
@@ -179,7 +181,7 @@ def check_docs_quality(repo_root: Path) -> DocsQualityResult:
     result.total_public_apis = total
     result.documented_apis = documented
     result.coverage_pct = documented / total if total > 0 else 0.0
-    result.passed = result.zensical_toml_present
+    result.passed = result.zensical_config_present
     return result
 
 
