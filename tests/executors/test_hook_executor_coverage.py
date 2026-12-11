@@ -1010,7 +1010,7 @@ class TestOsvScannerParsing:
         assert long_desc not in out[0]
 
     def test_ignored_vulnerability_skipped(self, executor: HookExecutor) -> None:
-        from crackerjack.config.pip_audit_ignores import IGNORED_VULNERABILITY_IDS
+        from crackerjack.config.osv_scanner_ignores import IGNORED_VULNERABILITY_IDS
 
         ignored = next(iter(IGNORED_VULNERABILITY_IDS)) if IGNORED_VULNERABILITY_IDS else None
         if not ignored:

@@ -1674,7 +1674,7 @@ class HookExecutor:
         When the binary produces no JSON (clean repo, nothing found, or
         binary missing), ``output`` is empty or absent, and this returns ``[]``.
         """
-        from crackerjack.config.pip_audit_ignores import IGNORED_VULNERABILITY_IDS
+        from crackerjack.config.osv_scanner_ignores import IGNORED_VULNERABILITY_IDS
 
         if "Traceback (most recent call last):" in output:
             lines = [ln.strip() for ln in output.split("\n") if ln.strip()]

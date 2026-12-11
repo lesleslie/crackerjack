@@ -1,4 +1,4 @@
-"""Tests for ``crackerjack.config.pip_audit_ignores``.
+"""Tests for ``crackerjack.config.osv_scanner_ignores``.
 
 Covers:
 
@@ -15,7 +15,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from crackerjack.config.pip_audit_ignores import (
+from crackerjack.config.osv_scanner_ignores import (
     IGNORED_VULNERABILITY_IDS,
     load_merged_ignores,
 )

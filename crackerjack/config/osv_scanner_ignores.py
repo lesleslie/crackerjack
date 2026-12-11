@@ -1,3 +1,30 @@
+"""The advisories the osv-scanner hook accepts, and the one list that says so.
+
+osv-scanner is the fleet's package-security standard. It reads
+``uv.lock`` and reports every advisory it finds; this list is the set of
+advisories the fleet has accepted, and the hook's post-filter reads it
+(``HookExecutor._parse_osv_scanner_issues``). An advisory is matched on
+its OSV id **or** on any of its aliases, so both spellings are listed
+for the advisories that carry two.
+
+This module was called ``pip_audit_ignores`` while pip-audit was the
+scanner. pip-audit no longer scans anything here: there is no
+pip-audit hook and no pip-audit tool command, and the only consumer of
+this list is the osv-scanner hook, so the name now says what the list
+is for.
+
+One pip-audit remnant survives, and it is the one this module reads:
+the ``[tool.pip-audit] ignore-vuln`` block in ``pyproject.toml``,
+which :func:`load_merged_ignores` merges on top of this list for the
+repository that declares it. The block is not dead -- deleting it
+would silently change what that function returns.
+
+:func:`load_merged_ignores` has no production caller today; the osv
+hook reads the canonical list directly. It is kept because the
+per-repository list is the narrower place for an acceptance that only
+one deployment needs, and wiring it is a one-line change in the hook.
+"""
+
 from __future__ import annotations
 
 from pathlib import Path

@@ -4,16 +4,17 @@ Why this test exists
 --------------------
 The canonical list of ignored CVE IDs lives in
 ``crackerjack/config/osv_scanner_ignores.py`` (``IGNORED_VULNERABILITY_IDS``).
-That list is used in *two* places that must stay in sync:
+That list is read by
+``crackerjack/executors/hook_executor.py::_parse_osv_scanner_issues`` — the
+osv-scanner hook's post-filter on the parsed JSON, which drops any advisory
+whose OSV id or alias is in the list.
 
-1. ``crackerjack/config/tool_commands.py`` — adds ``--ignore-vuln <id>`` flags
-   to the ``uv run osv-scanner`` command so osv-scanner itself filters at source.
-2. ``crackerjack/executors/hook_executor.py::_parse_osv_scanner_issues`` — a
-   post-filter on the parsed JSON, in case osv-scanner ever returns an ignored
-   CVE anyway (e.g. alias drift in the OSV service).
+The tool CLI carries no ``--ignore-vuln`` flags: osv-scanner does not accept
+them, and the filtering happens entirely in the post-filter. (The list was
+read in two places once, and the drift that caused is recorded below.)
 
-If these two places drift apart, ignored CVEs can surface as false positives
-in the quality gate. The historical bug: the post-filter in
+If the list and the filter drift apart, ignored CVEs surface as false
+positives in the quality gate. The historical bug: the post-filter in
 ``hook_executor.py`` had a hard-coded 4-ID set while the canonical list had
 28 IDs, so 24 ignored CVEs could leak through the post-filter.
 
@@ -28,7 +29,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from crackerjack.config.pip_audit_ignores import (
+from crackerjack.config.osv_scanner_ignores import (
     IGNORED_VULNERABILITY_IDS,
     load_merged_ignores,
 )
@@ -81,6 +82,42 @@ def _make_executor(tmp_path: Path) -> HookExecutor:
         console=MagicMock(),
         pkg_path=tmp_path,
     )
+
+
+def _build_osv_scanner_output_with_aliases(
+    vuln_id: str, aliases: list[str],
+) -> str:
+    """Build an osv-scanner-shaped stdout for one advisory with aliases.
+
+    osv-scanner reports the OSV id it filed the advisory under, and the
+    other names the same advisory is known by in ``aliases``. The
+    post-filter matches on the union of the two, so an advisory listed in
+    the canonical list under one spelling is filtered whichever spelling
+    the OSV service happens to lead with.
+    """
+    package = {
+        "package": {
+            "name": "vuln-pkg",
+            "version": "1.0.0",
+            "ecosystem": "PyPI",
+        },
+        "vulnerabilities": [
+            {
+                "id": vuln_id,
+                "aliases": aliases,
+                "summary": f"Test vulnerability {vuln_id}",
+            },
+        ],
+    }
+    return "No known vulnerabilities found\n" + json.dumps({
+        "results": [
+            {
+                "source": {"path": "uv.lock", "type": "lockfile"},
+                "packages": [package],
+            },
+        ],
+        "fixes": [],
+    })
 
 
 def _build_osv_scanner_output(cves: list[str]) -> str:
@@ -167,6 +204,35 @@ class TestHookExecutorUsesCanonicalList:
         )
         assert any(cve_not_ignored in issue for issue in issues), (
             f"Expected issue mentioning {cve_not_ignored}, got: {issues}"
+        )
+
+    def test_an_advisory_listed_only_as_an_alias_is_filtered(
+        self, tmp_path: Path,
+    ) -> None:
+        """The canonical list matches an alias, not only the id.
+
+        The list carries both spellings of the advisories that have two
+        (``PYSEC-…`` and ``CVE-…``), because osv-scanner may report
+        either as the id. The filter matches on the union of the id and
+        its aliases, so an advisory the OSV service filed under one
+        spelling is still filtered when it arrives under the other.
+
+        Without this test the alias path could regress to the id alone:
+        ``test_every_canonical_cve_is_filtered`` would still pass,
+        because it builds the advisory's id FROM the canonical list.
+        """
+        executor = _make_executor(tmp_path)
+        # A canonical ID that is NOT the advisory's leading id.
+        canonical = "CVE-2026-25990"
+        output = _build_osv_scanner_output_with_aliases(
+            "PYSEC-2026-NOT-IN-THE-LIST", [canonical],
+        )
+
+        issues = executor._parse_osv_scanner_issues(output)
+
+        assert issues == [], (
+            f"An advisory whose alias {canonical} is in the canonical "
+            f"list was not filtered: {issues}"
         )
 
     @pytest.mark.parametrize("cve", list(IGNORED_VULNERABILITY_IDS))
