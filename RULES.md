@@ -142,16 +142,13 @@ def _should_process(self, data: dict) -> bool:
 - **Quality Tool Configuration**
 
   - Enforce a comprehensive set of quality tools via crackerjack:
-    - Pyright for static type checking
     - Ruff for linting and formatting
-    - Skylos for detecting unused code (20x faster than vulture)
-    - Zuban for type checking (20-200x faster than pyright)
+    - `ty` for static type checking
     - Creosote for identifying unused dependencies
-    - Complexipy for code complexity analysis
+    - pyscn for code complexity analysis (Complexipy is disabled)
     - Codespell for spell checking
-    - Autotyping for type annotation
     - Refurb for Python code modernization
-    - Bandit for security vulnerabilities
+    - semgrep and betterleaks for security vulnerabilities and secrets
   - Run quality checks with `python -m crackerjack run -c` during development
   - **Crackerjack manages tool orchestration** - NOT pre-commit.com hooks
   - Ensure all code passes quality checks before submitting

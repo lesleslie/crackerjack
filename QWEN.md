@@ -20,7 +20,7 @@ The project is built on the **legacy DI framework** framework, providing:
 
 - Dual-stage quality checks (fast hooks ~5s, comprehensive hooks ~30s)
 - Direct tool invocation with no wrapper overhead (70% faster than legacy pre-commit)
-- 17 integrated quality hooks including Ruff, Bandit, Zuban (fast type checker), Skylos (dead code detection)
+- Fast hooks (Ruff check and format, codespell, mdformat, file and config checks, uv-lock, osv-scanner) and comprehensive hooks (`ty`, semgrep, pyscn, betterleaks, refurb, creosote). Pyright, Bandit, Zuban and Skylos are not hooks
 - AI-powered auto-fixing with 9 specialized agents covering security, refactoring, performance, documentation, etc.
 
 ### Development Workflow
@@ -41,7 +41,7 @@ The project is built on the **legacy DI framework** framework, providing:
 
 - Content-based caching with 70% hit rate
 - 11 concurrent adapters for parallel execution (76% speedup)
-- Rust-powered tools (Zuban 20-200x faster than Pyright, Skylos 20x faster than Vulture)
+- No Rust-backed type checker or dead-code detector runs in the hook set (Zuban and Skylos are not registered as hooks)
 - Async-first workflow engine
 
 ## Building and Running

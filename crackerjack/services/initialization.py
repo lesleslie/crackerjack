@@ -528,8 +528,6 @@ This project uses crackerjack for Python project management and quality assuranc
 For optimal development experience with this crackerjack - enabled project, use these specialized agents:
 
 
-- **🏗️ crackerjack-architect**: Expert in crackerjack's modular architecture and Python project management patterns. **Use PROACTIVELY** for all feature development, architectural decisions, and ensuring code follows crackerjack standards from the start.
-
 - **🐍 python-pro**: Modern Python development with type hints, async/await patterns, and clean architecture
 
 - **🧪 pytest-hypothesis-specialist**: Advanced testing patterns, property-based testing, and test optimization
@@ -542,9 +540,6 @@ For optimal development experience with this crackerjack - enabled project, use 
 
 ```bash
 
-Task tool with subagent_type ="crackerjack-architect" for feature planning
-
-
 Task tool with subagent_type ="python-pro" for code implementation
 
 
@@ -553,8 +548,6 @@ Task tool with subagent_type ="pytest-hypothesis-specialist" for test developmen
 
 Task tool with subagent_type ="security-auditor" for security analysis
 ```
-
-**💡 Pro Tip**: The crackerjack-architect agent automatically ensures code follows crackerjack patterns from the start, eliminating the need for retrofitting and quality fixes.
 
 
 This project follows crackerjack's clean code philosophy:
@@ -566,7 +559,7 @@ This project follows crackerjack's clean code philosophy:
 - **KISS (Keep It Simple, Stupid)**: Complexity is the enemy of maintainability
 
 
-- **Cognitive complexity ≤15 **per function (automatically enforced)
+- **Cognitive complexity ≤15** per function (checked by pyscn)
 - **Coverage ratchet system**: Never decrease coverage, always improve toward 100%
 - **Type annotations required**: All functions must have return type hints
 - **Security patterns**: No hardcoded paths, proper temp file handling
@@ -575,33 +568,23 @@ This project follows crackerjack's clean code philosophy:
 
 ```bash
 
-python -m crackerjack
+python -m crackerjack run
 
 
-python -m crackerjack - t
-
-
-python -m crackerjack - - ai - agent - t
-
-
-python -m crackerjack - a patch
+python -m crackerjack run -t
 ```
 
 
-1. **Plan with crackerjack-architect**: Ensure proper architecture from the start
-2. **Implement with python-pro**: Follow modern Python patterns
-3. **Test comprehensively**: Use pytest-hypothesis-specialist for robust testing
-4. **Run quality checks**: `python -m crackerjack -t` before committing
-5. **Security review**: Use security-auditor for final validation
+1. **Implement with python-pro**: Follow modern Python patterns
+2. **Test comprehensively**: Use pytest-hypothesis-specialist for robust testing
+3. **Run quality checks**: `python -m crackerjack run -t` before committing
+4. **Security review**: Use security-auditor for final validation
 
 
-- **Use crackerjack-architect agent proactively** for all significant code changes
 - **Never reduce test coverage** - the ratchet system only allows improvements
 - **Follow crackerjack patterns** - the tools will enforce quality automatically
-- **Leverage AI agent auto-fixing** - `python -m crackerjack --ai-agent -t` for autonomous quality fixes
 
-- --
-* This project is enhanced by crackerjack's intelligent Python project management.*"""
+This project is enhanced by crackerjack's intelligent Python project management."""
 
     def _smart_append_config(
         self,

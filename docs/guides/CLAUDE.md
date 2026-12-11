@@ -284,8 +284,7 @@ For the design rationale and contract details, see:
 
 Ultra-fast static analysis with seamless Python integration:
 
-- **🦅 Skylos**: Dead code detection — runs in the **comprehensive** stage, not fast hooks
-- **🔍 Zuban**: Type checking — opt-in via `enable_zuban`; `ty` is the default type checker
+- **🦅 Skylos** and **🔍 Zuban** are not registered as hooks. Type checking runs through `ty` in the comprehensive stage; no dead-code hook runs
 - **🚀 Performance**: Rust-backed tools keep the comprehensive stage fast
 
 **Benefits**: Comprehensive hooks complete faster with Rust-backed tools; AI agents get lower-latency type and dead-code feedback.
