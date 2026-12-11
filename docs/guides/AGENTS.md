@@ -13,9 +13,9 @@ topic: lifecycle
 ## Project Structure & Module Organization
 
 - Core runtime and CLI entrypoints live in `crackerjack/`; agent orchestration, prompts, and CLI commands sit in subpackages noted by their role.
-- Automation helpers are split between `scripts/` and `tools/` for reproducible workflows, with shared fixtures living in `tests/conftest.py`.
-- Documentation resides in `docs/`, `README.md`, and `CLAUDE.md`; additional examples and mock configuration are under `examples/` and `example.mcp.json`.
-- Tests mirror the package layout in `tests/`, while the documentation site fixtures live in `test_docs_site/` for isolated snapshot coverage.
+- Automation helpers live in `scripts/`, with shared fixtures in `tests/conftest.py`.
+- Documentation resides in `docs/`, `README.md`, and `CLAUDE.md`; additional examples are under `examples/`.
+- Tests mirror the package layout in `tests/`.
 
 ## Build, Test, and Development Commands
 
@@ -33,7 +33,7 @@ topic: lifecycle
 
 ## Testing Guidelines
 
-- Prefer `pytest` fixtures from `tests/conftest.py` and reuse documentation assets from `test_docs_site/` when validating rendered output.
+- Prefer `pytest` fixtures from `tests/conftest.py` and reuse documentation assets from `docs/` when validating rendered output.
 - Work toward 100% milestone; consult `coverage.json` or `htmlcov/index.html` after changes. The ratchet enforces "never decrease" against the stored baseline. See [COVERAGE_POLICY.md](../reference/COVERAGE_POLICY.md).
 - Use markers `chaos`, `ai_generated`, and `breakthrough` to isolate expensive suites; document new fixtures and markers alongside the relevant tests.
 
@@ -41,7 +41,7 @@ topic: lifecycle
 
 - Write commits as `type(scope): summary`, referencing tickets or MCP jobs where relevant and grouping related changes tightly.
 - PRs should state motivation, implementation notes, validation evidence (commands run, screenshots for docs/UI tweaks), linked issues, and follow-up tasks.
-- Run `uv run pre-commit run --all-files` before opening PRs to align formatting, linting, and security expectations.
+- Run `python -m crackerjack run` before opening PRs to align formatting, linting, and security expectations.
 
 ## Agent-Aware Workflow
 

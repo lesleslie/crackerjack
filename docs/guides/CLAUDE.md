@@ -123,7 +123,7 @@ its SessionEnd hook, or `mahavishnu/core/merge_to_main.py::run_pipeline()`:
 Any change to `crackerjack run` semantics that could affect the gate
 (verbosity contract, exit codes, default-flag drift, etc.) **must** be
 reflected back into the mahavishnu spec and its decision doc
-(`~/Projects/mahavishnu/.claude/decisions/2026-10-03-trunk-based-agent-review.md`)
+(`~/Projects/mahavishnu/docs/decisions/2026-10-03-trunk-based-agent-review.md`)
 so the contract stays in sync.
 
 ## Critical Architectural Pattern: Protocol-Based Design
@@ -260,7 +260,7 @@ Crackerjack uses **pytest-xdist** for intelligent parallel execution:
 
 ## Phase Parallelization
 
-When enabled, tests and comprehensive hooks run concurrently (20-30% faster):
+Tests and comprehensive hooks run concurrently by default. Disable with `--no-parallel-phases`:
 
 ```bash
 python -m crackerjack run --enable-parallel-phases --run-tests -c
@@ -277,8 +277,6 @@ regression, a JSONL audit trail, and best-effort Akosha logging.
 
 For the design rationale and contract details, see:
 
-- `docs/specs/2026-08-06-ai-fix-removal-external-loop-design.md`
-  (removal rationale + external-loop design)
 - `docs/plans/2026-08-06-ai-fix-external-loop.md` (the
   implementation plan; 9 tasks, all completed)
 
@@ -286,9 +284,9 @@ For the design rationale and contract details, see:
 
 Ultra-fast static analysis with seamless Python integration:
 
-- **🦅 Skylos**: Dead code detection (**20x faster** than vulture) — runs in the **comprehensive** stage, not fast hooks
-- **🔍 Zuban**: Type checking (**20-200x faster** than pyright) — opt-in via `enable_zuban`; `ty` is the default type checker
-- **🚀 Performance**: 6,000+ operations/second throughput
+- **🦅 Skylos**: Dead code detection — runs in the **comprehensive** stage, not fast hooks
+- **🔍 Zuban**: Type checking — opt-in via `enable_zuban`; `ty` is the default type checker
+- **🚀 Performance**: Rust-backed tools keep the comprehensive stage fast
 
 **Benefits**: Comprehensive hooks complete faster with Rust-backed tools; AI agents get lower-latency type and dead-code feedback.
 
@@ -352,8 +350,6 @@ See [COVERAGE_POLICY.md](../reference/COVERAGE_POLICY.md) for the full policy.
 - **[README.md](../../README.md)**: Complete project documentation
 - **[docs/](../)**: Implementation plans, ADRs, and reference docs
 
-**For comprehensive protocol documentation**:
-
 ## Core Reminders
 
 **Quality First**:
@@ -385,8 +381,8 @@ See [COVERAGE_POLICY.md](../reference/COVERAGE_POLICY.md) for the full policy.
 Before writing common primitives (HMAC, token gen, schema validation,
 retries, redaction, HTTP probing, serialization, compression, hashing,
 data transforms), check `oneiric.actions` — catalog lives at
-`oneiric/docs/action-kits.md` in the oneiric project. Discovery hint:
-`mahavishnu/.claude/decisions/promote-oneiric-action-kits.md`.
+`docs/action-kits.md` in the oneiric project. Discovery hint:
+`mahavishnu/docs/decisions/promote-oneiric-action-kits.md`.
 
 ## MCP Backend Wiring Discipline (Bodai-wide)
 
@@ -399,7 +395,7 @@ Every registered tool must have a working data feed exposing
 End-to-end smoke tests in CI must spin up the server and assert non-empty
 responses per tool. Monthly Bodai-wide audit cadence.
 
-Canonical rule: `.claude/decisions/mcp-backend-wiring-discipline.md`
+Canonical rule: `docs/decisions/mcp-backend-wiring-discipline.md` in the mahavishnu repo
 (lives in the mahavishnu repo and is cross-referenced for the ecosystem).
 
 When adding any new MCP tool to this repo:
@@ -433,7 +429,7 @@ repo for the full contract and the rationale.
 
 **Push governance:** This repo retains user-controlled push. `git push origin main`
 is governed by the user; see
-`/Users/les/Projects/mahavishnu/.claude/decisions/2026-10-03-mainautopush.md`
+`/Users/les/Projects/mahavishnu/docs/decisions/2026-10-03-mainautopush.md`
 for the auto-push pattern that mahavishnu adopted (mahavishnu is the only
 Bodai repo with auto-push; this repo does not). Until the user replicates
 the decision locally, no `git push` is to be performed by automation.
