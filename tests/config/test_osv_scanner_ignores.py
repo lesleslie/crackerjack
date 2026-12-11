@@ -15,8 +15,10 @@ read in two places once, and the drift that caused is recorded below.)
 
 If the list and the filter drift apart, ignored CVEs surface as false
 positives in the quality gate. The historical bug: the post-filter in
-``hook_executor.py`` had a hard-coded 4-ID set while the canonical list had
-28 IDs, so 24 ignored CVEs could leak through the post-filter.
+``hook_executor.py`` had a hard-coded 4-ID set while the canonical list
+held 28 IDs at the time, so 24 ignored CVEs could leak through the
+post-filter. (The list has grown since; 28 is the count that bug was
+measured against.)
 
 These tests pin both consumers to the canonical source of truth.
 """
@@ -164,9 +166,10 @@ class TestHookExecutorUsesCanonicalList:
         Regression: this CVE was missing from the hard-coded 4-ID post-filter
         in hook_executor.py, so it would have surfaced as a false positive.
         """
-        # Pick a CVE that is in the canonical 28 but NOT in any small hard-coded
-        # subset. CVE-2026-25990 is in the canonical list (line 26 of
-        # osv_scanner_ignores.py) and is far less likely to be in a small subset.
+        # Pick a CVE that is in the canonical list but NOT in any small
+        # hard-coded subset. CVE-2026-25990 is in the canonical list and
+        # is far less likely to be in a small subset. (The list is
+        # identified by membership, not by a line number: it grows.)
         cve_in_canonical_only = "CVE-2026-25990"
         assert cve_in_canonical_only in IGNORED_VULNERABILITY_IDS, (
             "Test precondition: CVE must be in the canonical list"
