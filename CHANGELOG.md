@@ -10,6 +10,29 @@ blocks_on: []
 topic: changelog
 ---
 
+## [0.96.6] - 2026-12-14
+
+### Changed
+
+- Docs/osv-ignore-list-stale-references -> main
+- Fix/docs-review-followups -> main
+- Fix/docs-review-guard-tests -> main
+- Fix/fallback-embedder-width -> main
+- Fix/overseer-model-id -> main
+- Fix/zensical-docs-wiring -> main
+- Refactor/osv-scanner-ignore-list -> main
+- Test/cli-semantic-dimension-row -> main
+
+### Documentation
+
+- Correct stale Claude Code configuration found by prompt audit
+- Correct what the Crackerjack hooks run
+
+### Internal
+
+- Drop unused quality-tool dependencies and pin mcp-common/oneiric floors
+- Sync uv.lock to the 0.96.5 version bump
+
 ## [0.96.5] - 2026-12-04
 
 ### Fixed

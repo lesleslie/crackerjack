@@ -8,9 +8,78 @@ candidate and picks the first whose reported version satisfies the floor.
 
 from __future__ import annotations
 
+import re
+import tomllib
+from pathlib import Path
+
 import pytest
 
 from crackerjack.config import tool_commands
+
+
+class TestBetterleaksHookConfig:
+    def test_uses_bundled_artifact_exclusions_without_trusting_target_config(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        for prefix in ("BETTERLEAKS", "GITLEAKS"):
+            for suffix in ("", "_TOML"):
+                monkeypatch.delenv(f"{prefix}_CONFIG{suffix}", raising=False)
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / ".betterleaks.toml").touch()
+
+        command = tool_commands.get_tool_command("betterleaks", tmp_path)
+
+        config = Path(command[command.index("--config") + 1])
+        assert config.is_absolute() and config.parent != tmp_path
+        assert "--unsafe-auto-load-config" not in command
+        settings = tomllib.loads(config.read_text())
+        assert settings["extend"] == {"useDefault": True}
+        paths = settings["allowlists"][0]["paths"]
+        for artifact in (
+            ".crackerjack/uv/cache/example.py",
+            ".idea/workspace.xml",
+            "dist/sdist.tar.gz!package/main.py",
+            "htmlcov/coverage.html",
+            "docs/.backups/report.tar.gz",
+            "tests/unit/__pycache__/test_sample.pyc",
+        ):
+            assert any(re.search(pattern, artifact) for pattern in paths), artifact
+        for source in ("ARCHITECTURE.md", "app/main.py", "tests/test_main.py"):
+            assert not any(re.search(pattern, source) for pattern in paths), source
+
+    @pytest.mark.parametrize(
+        "setting",
+        (
+            "BETTERLEAKS_CONFIG",
+            "GITLEAKS_CONFIG",
+            "BETTERLEAKS_CONFIG_TOML",
+            "GITLEAKS_CONFIG_TOML",
+        ),
+    )
+    def test_preserves_explicit_operator_config(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, setting: str
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setenv(setting, "operator-config")
+
+        command = tool_commands.get_tool_command("betterleaks", tmp_path)
+
+        assert "--config" not in command
+        assert "--unsafe-auto-load-config" not in command
+
+
+@pytest.mark.parametrize("tool", ("cohesion", "pymetrica"))
+def test_default_metrics_hooks_are_runtime_dependencies(tool: str) -> None:
+    from packaging.requirements import Requirement
+
+    from crackerjack.config.hooks import COMPREHENSIVE_HOOKS
+
+    hook = next(hook for hook in COMPREHENSIVE_HOOKS if hook.name == tool)
+    assert hook.auto_run and not hook.disabled
+
+    pyproject = Path(__file__).resolve().parents[3] / "pyproject.toml"
+    dependencies = tomllib.loads(pyproject.read_text())["project"]["dependencies"]
+    assert tool in {Requirement(dep).name for dep in dependencies}
 
 
 class TestParseVersion:

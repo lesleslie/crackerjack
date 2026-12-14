@@ -1,6 +1,6 @@
 # Plan Index
 
-_Regenerated 2026-12-05 by `crackerjack.tools.plan_index_sync` (phase)._
+_Regenerated 2026-12-14 by `crackerjack.tools.plan_index_sync` (phase)._
 
 ### Docs: adr
 
@@ -45,6 +45,7 @@ _Regenerated 2026-12-05 by `crackerjack.tools.plan_index_sync` (phase)._
 | [`docs/plans/2026-11-14-remove-dead-module-cluster.md`](2026-11-14-remove-dead-module-cluster.md) | 2026-11-14 | `shipped` | `implementation` | `architecture` | Remove the Dead Module Cluster from Crackerjack |
 | [`docs/plans/2026-11-15-archive-lifecycle-gate.md`](2026-11-15-archive-lifecycle-gate.md) | 2026-11-15 | `active` | `implementation` | `lifecycle` | Archive lifecycle gate — the cleanup must not archive live documents |
 | [`docs/plans/2026-11-20-lift-mdformat-frontmatter-skip.md`](2026-11-20-lift-mdformat-frontmatter-skip.md) | 2026-11-20 | `partial` | `implementation` | `process-discipline` | Lift the mdformat frontmatter skip and protect numbered lists |
+| [`docs/plans/2026-12-14-mcp-scanner-comprehensive-pilot.md`](2026-12-14-mcp-scanner-comprehensive-pilot.md) | 2026-12-14 | `active` | `implementation` | `security` | Pilot mcp-scanner as an MCP-only comprehensive hook |
 | [`docs/plans/TEMPLATE.md`](TEMPLATE.md) | 2026-11-14 | `active` | `canonical` | `process-discipline` | Plan Template — Integration-Contract Required |
 
 ### Docs: specs
@@ -94,8 +95,8 @@ _Regenerated 2026-12-05 by `crackerjack.tools.plan_index_sync` (phase)._
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | · | 11 | · | · | 2 | **13** |
-| `implementation` | 14 | 21 | 1 | 2 | 3 | **41** |
+| `implementation` | 14 | 22 | 1 | 2 | 3 | **42** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 8 | **8** |
 | `superseded` | · | · | · | · | · | **0** |
-| **Total** | **14** | **32** | **1** | **2** | **13** | **62** |
+| **Total** | **14** | **33** | **1** | **2** | **13** | **63** |

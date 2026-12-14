@@ -25,7 +25,7 @@ class TestKeyringGetRawHappyPath:
 
     def test_returns_token_with_long_body_unchanged(self) -> None:
         # Regression: mask_generic_long_token would have mangled this.
-        long_token = "pypi-AgEIcHlwaS5vcmcC" + "deadbeef" * 8
+        long_token = "pypi-AgEIcHlwaS5vcmcC" + "deadbeef" * 8  # betterleaks:allow
         completed = subprocess.CompletedProcess(
             args=[], returncode=0, stdout=long_token + "\n", stderr="",
         )

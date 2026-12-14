@@ -190,14 +190,10 @@ def _open_dir(path: Path, dir_fd: int | None = None, *, follow: bool = False) ->
 
 def _descend_dir(parent_fd: int, name: str) -> int:
     """Open the directory *name* under *parent_fd*, creating it if absent."""
-    try:
+    with suppress(FileNotFoundError):
         return _open_dir(Path(name), dir_fd=parent_fd)
-    except FileNotFoundError:
-        pass
-    try:
+    with suppress(FileExistsError):
         os.mkdir(name, 0o755, dir_fd=parent_fd)
-    except FileExistsError:
-        pass
     return _open_dir(Path(name), dir_fd=parent_fd)
 
 

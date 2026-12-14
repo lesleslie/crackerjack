@@ -1,0 +1,13 @@
+title = "Crackerjack Betterleaks defaults"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Generated build, coverage and local tool state"
+paths = [
+    '''^(?:\./)?(?:\.crackerjack|\.cache|\.venv|build|dist|htmlcov)/''',
+    '''(?:^|/)(?:__pycache__|\.backups)/''',
+    '''\.py[co]$''',
+    '''^(?:\./)?\.idea/workspace\.xml$''',
+]

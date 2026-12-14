@@ -246,6 +246,9 @@ adapter_timeouts:
   # cache or an unusually large dependency graph cannot kill the scan
   # mid-run. Matches the pyproject default and the refurb hook's own timeout.
   refurb_timeout: 1800
+  # The full suite runs both ty scopes alongside other analyzers. Keep the
+  # ratchet unchanged; allow headroom when the hook competes for CPU.
+  ty_timeout: 300
   bandit_timeout: 300
   semgrep_timeout: 300
   osv_scanner_timeout: 120

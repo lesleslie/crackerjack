@@ -271,7 +271,7 @@ def weak_hash(data):
         test_file = tmp_path / "test.py"
         test_file.write_text("""
 API_KEY = "sk-1234567890abcdef"
-PASSWORD = "hardcoded_password"
+PASSWORD = "hardcoded_password"  # betterleaks:allow
 """)
 
         # Act
@@ -1021,8 +1021,8 @@ def load_all_configs(filename):
         test_file = tmp_path / "test.py"
         test_file.write_text("""
 # Configuration
-API_TOKEN = "pypi-AgEIcHlwaS5vcmcCJGE4M2Y3ZjI"
-GITHUB_PAT = "ghp_1234567890abcdef1234567890abcdef1234"
+API_TOKEN = "pypi-AgEIcHlwaS5vcmcCJGE4M2Y3ZjI"  # betterleaks:allow
+GITHUB_PAT = "ghp_1234567890abcdef1234567890abcdef1234"  # betterleaks:allow
 SECRET_KEY = "my-super-secret-key-12345"
 """)
 

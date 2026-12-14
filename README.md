@@ -1196,7 +1196,7 @@ pattern.get_performance_stats(text, iterations=100)
 "pypi-AgEIcHlwaS5vcmcCJGE4M2Y3ZjI"  # → "pypi-****"
 
 # GitHub personal access tokens (exactly 40 chars)
-"ghp_1234567890abcdef1234567890abcdef1234"  # → "ghp_****"
+"ghp_<token-body>"  # → "ghp_****"
 
 # Generic long tokens (32+ chars with word boundaries)
 "secret_key=abcdef1234567890abcdef1234567890abcdef"  # → "secret_key=****"

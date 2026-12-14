@@ -164,10 +164,12 @@ metrics_db = ".crackerjack/metrics.db"
 
 #### PostgreSQL Configuration
 
+Supply database credentials through your local secret configuration rather than embedding them in the example URL.
+
 ```toml
 [storage]
 type = "postgresql"
-connection_string = "postgresql://user:pass@localhost/crackerjack"
+connection_string = "postgresql://user@localhost/crackerjack"
 ```
 
 #### Redis Configuration

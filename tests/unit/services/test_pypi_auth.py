@@ -22,7 +22,7 @@ class TestPyPIAuthConstruction:
         assert auth.as_uv_publish_token() == token
 
     def test_accepts_token_with_dashes_and_underscores(self) -> None:
-        token = "pypi-AgEIcHlwaS5vcmcC-a_b-c_d-e_f"
+        token = "pypi-AgEIcHlwaS5vcmcC-a_b-c_d-e_f"  # betterleaks:allow
         auth = PyPIAuth(token)
         assert auth.as_uv_publish_token() == token
 

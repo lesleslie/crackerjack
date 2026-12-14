@@ -170,8 +170,8 @@ Instead, it reads MCP servers from:
 
 ```bash
 # Environment variables
-$ env | grep -i zai
-ZAI_API_KEY=43d9b2128076439c98eefcbef405a4e2.3D5wfNSaGjkOdBkC
+$ printenv ZAI_BASE_URL  # Do not print credentials
+ZAI_API_KEY=<redacted>
 ANTHROPIC_BASE_URL=https://api.z.ai/api/anthropic
 
 # Check server details
@@ -184,7 +184,7 @@ zai-mcp-server:
   Args: -y @z_ai/mcp-server
   Environment:
     Z_AI_MODE=ZAI
-    Z_AI_API_KEY=43d9b2128076439c98eefcbef405a4e2.3D5wfNSaGjkOdBkC
+    Z_AI_API_KEY=<redacted>
 ```
 
 **Theory:** Z.ai intercepts API calls and injects its own MCP servers at runtime, bypassing the normal configuration files.

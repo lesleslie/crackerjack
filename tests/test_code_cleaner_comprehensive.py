@@ -96,7 +96,7 @@ value = random.random()  # nosec B311
 other = 123  # regular comment
 result = value * 2  # type: ignore
 secret = "test-key"  # gitleaks:allow
-password = "test-password"  # GITLEAKS:ALLOW
+password = "test-password"  # GITLEAKS:ALLOW  # betterleaks:allow
 """
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:

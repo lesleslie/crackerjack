@@ -203,6 +203,21 @@ def preferred_binary_command_with_report(
     return preferred_binary_command(tool_name, *args)
 
 
+def _betterleaks_command() -> list[str]:
+    report_path = ".cache/betterleaks-report.json"
+    args = ["dir", ".", "--report-format", "json", "--report-path", report_path]
+    # Use Crackerjack-owned defaults, never auto-load rules from the scan target.
+    if not any(
+        os.environ.get(f"{prefix}_CONFIG{suffix}")
+        for prefix in ("BETTERLEAKS", "GITLEAKS")
+        for suffix in ("", "_TOML")
+    ):
+        args.extend(
+            ("--config", str(Path(__file__).with_name("betterleaks-default.toml")))
+        )
+    return preferred_binary_command_with_report("betterleaks", report_path, *args)
+
+
 def _build_tool_commands(
     package_name: str,
 ) -> dict[str, list[str] | Callable[[], list[str]]]:
@@ -267,16 +282,7 @@ def _build_tool_commands(
             "--suggest-gitignore",
         ),
         "uv-lock": ["uv", "lock"],
-        "betterleaks": preferred_binary_command_with_report(
-            "betterleaks",
-            ".cache/betterleaks-report.json",
-            "dir",
-            ".",
-            "--report-format",
-            "json",
-            "--report-path",
-            ".cache/betterleaks-report.json",
-        ),
+        "betterleaks": _betterleaks_command,
         "gitleaks": preferred_binary_command_with_report(
             "gitleaks",
             ".cache/gitleaks-report.json",

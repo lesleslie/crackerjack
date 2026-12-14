@@ -89,20 +89,23 @@ PATTERNS: dict[str, ValidatedPattern] = {
         " with word boundaries)",
         global_replace=True,
         test_cases=[
-            ("ghp_1234567890abcdef1234567890abcdef1234", "ghp_****"),
+            (
+                "ghp_1234567890abcdef1234567890abcdef1234",  # betterleaks:allow
+                "ghp_****",
+            ),
             (
                 "GITHUB_TOKEN=ghp_1234567890abcdefghij",
                 "GITHUB_TOKEN=ghp_****",
             ),
             ("ghp_short", "ghp_short"),
             (
-                "ghp_1234567890abcdef1234567890abcdef12345",
+                "ghp_1234567890abcdef1234567890abcdef12345",  # betterleaks:allow
                 "ghp_****",
             ),
             (
                 (
-                    "Multiple ghp_1234567890abcdef1234567890abcdef1234 and"
-                    " ghp_abcdef1234567890abcdef12345678901234"
+                    "Multiple ghp_1234567890abcdef1234567890abcdef1234 and"  # betterleaks:allow
+                    " ghp_abcdef1234567890abcdef12345678901234"  # betterleaks:allow
                 ),
                 "Multiple ghp_**** and ghp_****",
             ),
@@ -137,7 +140,7 @@ PATTERNS: dict[str, ValidatedPattern] = {
         test_cases=[
             ("pypi-AgEIcHlwaS5vcmcCJGE4M2Y3ZjI", "pypi-****"),
             (
-                "Using token: pypi-AgEIcHlwaS5vcmcCJGE4M2Y3ZjI for upload",
+                "Using token: pypi-AgEIcHlwaS5vcmcCJGE4M2Y3ZjI for upload",  # betterleaks:allow
                 "Using token: pypi-**** for upload",
             ),
             ("pypi-short", "pypi-short"),

@@ -474,7 +474,7 @@ class TestZensicalOutputIsSanitised:
         from crackerjack.cli.docs_cli import app
 
         (tmp_path / "zensical.toml").write_text("[project]\nsite_name = 'Test'\n")
-        stderr = "publish_token = pypi-AgEIcHlwaS5vcmcAAAA\n"
+        stderr = "publish_token = pypi-AgEIcHlwaS5vcmcAAAA\n"  # betterleaks:allow
 
         runner = CliRunner()
         with patch("crackerjack.cli.docs_cli.subprocess.run") as mock_run:

@@ -60,6 +60,8 @@ htmlcov/
 # (.crackerjack/last-run-<uuid>.json). Runtime state, never source - a
 # `git add .` must not sweep a working tree's test results into a commit.
 .crackerjack/
+# Ignore new local test files; existing tracked tests remain versioned.
+/tests/
 # Vitest config timestamp cache
 vitest.config.js.timestamp-*.mjs
 # Playwright output cruft
