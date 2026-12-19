@@ -95,7 +95,7 @@ Several hooks read **file-based config** rather than `[tool.crackerjack.X]` pypr
 | Hook | File | Format | Discovery location |
 | ------------------- | ----------------------------------------------- | -------------------------------------------- | --------------------- |
 | `lychee` | `.lycheeignore` | gitignore-like, one pattern per line | repo root (`cwd`) |
-| `betterleaks` | `.betterleaks.toml` *or* `.gitleaks.toml` | gitleaks schema — `[allowlist] paths = [...]` | git toplevel |
+| `betterleaks` | bundled `betterleaks-default.toml` | gitleaks schema — `[allowlist] paths = [...]` | explicit operator override only: `BETTERLEAKS_CONFIG` / `GITLEAKS_CONFIG` (or `_TOML`); target-repo config is never auto-loaded |
 | `betterleaks` | `.gitleaksignore` | gitleaks schema, line-noise filter | git toplevel |
 
 **Hooks with NO config file (built-in defaults only):**
