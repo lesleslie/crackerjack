@@ -1,6 +1,6 @@
 # Plan Index
 
-_Regenerated 2026-12-14 by `crackerjack.tools.plan_index_sync` (phase)._
+_Regenerated 2026-12-19 by `crackerjack.tools.plan_index_sync` (phase)._
 
 ### Docs: adr
 

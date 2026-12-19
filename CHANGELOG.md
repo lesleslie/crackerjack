@@ -10,6 +10,16 @@ blocks_on: []
 topic: changelog
 ---
 
+## [0.96.7] - 2026-12-19
+
+### Documentation
+
+- betterleaks: Document explicit config override policy
+
+### Internal
+
+- gitignore: Ignore pyscn and cache outputs fleet-wide
+
 ## [0.96.6] - 2026-12-14
 
 ### Changed
