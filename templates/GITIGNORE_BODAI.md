@@ -62,6 +62,11 @@ htmlcov/
 .crackerjack/
 # Ignore new local test files; existing tracked tests remain versioned.
 /tests/
+# Static-analysis and tool cache outputs (pyscn reports, lint/scan caches).
+# These are local run artifacts written under the repository root and must
+# never be tracked. Carried here so every Bodai repo gets the same rule.
+.pyscn/
+.cache/
 # Vitest config timestamp cache
 vitest.config.js.timestamp-*.mjs
 # Playwright output cruft

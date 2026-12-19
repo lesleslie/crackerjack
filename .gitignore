@@ -364,6 +364,25 @@ docs/decisions/.archive/test-artifacts/
 docs/decisions/.archive/test-artifacts/**
 
 
+# The package ships a tracked `crackerjack/data/` subpackage, but the shared
+# `data/` rule above excludes it from every build (hatchling honours
+# .gitignore when selecting wheel files). This negation is repo-local and
+# lives outside the shared block, so `crackerjack gitignore sync` keeps it.
+!crackerjack/data/
+
+# `zensical build` writes the rendered site to `site/` (zensical's default
+# site_dir), which is a build artifact and must never be tracked. Without
+# this rule a local build leaves ~17 MB of untracked output in `git status`.
+# The leading slash anchors it to the repo root: an unanchored `site/`
+# matches a directory named `site` at any depth, which would silently
+# ignore new files added under the tracked `tests/test_docs_site/site/`
+# fixture tree.
+# Repo-local, outside the shared block, so `crackerjack gitignore sync`
+# keeps it. A `site/` rule belongs in templates/GITIGNORE_BODAI.md as well
+# once every fleet repo that runs zensical wants it.
+/site/
+
+
 # >>> bodai-shared-gitignore >>>
 # Source of truth: crackerjack/templates/GITIGNORE_BODAI.md
 # Enforced by: crackerjack check `gitignore-conformance`
@@ -426,6 +445,13 @@ htmlcov/
 # (.crackerjack/last-run-<uuid>.json). Runtime state, never source - a
 # `git add .` must not sweep a working tree's test results into a commit.
 .crackerjack/
+# Ignore new local test files; existing tracked tests remain versioned.
+/tests/
+# Static-analysis and tool cache outputs (pyscn reports, lint/scan caches).
+# These are local run artifacts written under the repository root and must
+# never be tracked. Carried here so every Bodai repo gets the same rule.
+.pyscn/
+.cache/
 # Vitest config timestamp cache
 vitest.config.js.timestamp-*.mjs
 # Playwright output cruft
@@ -519,23 +545,19 @@ test-results/
 # it fleet-wide instead of each repo rediscovering the gap.
 # Verified 2026-10-20: no tracked file under any data/ dir in akosha,
 # oneiric, mahavishnu, crackerjack, session-buddy or mcp-common.
+#
+# Superseded 2026-11-28: two of those repos DO now ship a tracked `data/`
+# subpackage -- crackerjack/data/ (the embedded agent schema) and
+# session_buddy/data/ (the intent detector's pattern file). The rule
+# binds the packaging build even though it does not bind the index:
+# hatchling applies the ignore patterns without consulting git's index,
+# so a tracked file under data/ is dropped from the wheel and the
+# installed package cannot read it. The shared rule stays, because it is
+# what keeps akosha's runtime databases out of the index; a repo that
+# ships package data negates it LOCALLY, outside this block, so the
+# sync does not overwrite it:
+#
+#     !crackerjack/data/       # in crackerjack/.gitignore
+#     !session_buddy/data/     # in session-buddy/.gitignore
 data/
 # <<< bodai-shared-gitignore <<<
-
-# The package ships a tracked `crackerjack/data/` subpackage, but the shared
-# `data/` rule above excludes it from every build (hatchling honours
-# .gitignore when selecting wheel files). This negation is repo-local and
-# lives outside the shared block, so `crackerjack gitignore sync` keeps it.
-!crackerjack/data/
-
-# `zensical build` writes the rendered site to `site/` (zensical's default
-# site_dir), which is a build artifact and must never be tracked. Without
-# this rule a local build leaves ~17 MB of untracked output in `git status`.
-# The leading slash anchors it to the repo root: an unanchored `site/`
-# matches a directory named `site` at any depth, which would silently
-# ignore new files added under the tracked `tests/test_docs_site/site/`
-# fixture tree.
-# Repo-local, outside the shared block, so `crackerjack gitignore sync`
-# keeps it. A `site/` rule belongs in templates/GITIGNORE_BODAI.md as well
-# once every fleet repo that runs zensical wants it.
-/site/
