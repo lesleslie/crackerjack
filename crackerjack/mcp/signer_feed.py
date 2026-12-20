@@ -192,6 +192,18 @@ class SignerFeedState:
         """
         return not self.manifest.is_empty()
 
+    def is_running(self) -> bool:
+        """True when the feed's producer is available.
+
+        The skills_signer feed has no background task: its producer is
+        the signer initialised alongside the manifest in
+        :func:`init_signer_feed_state`. A state built without a signer
+        has a dead producer and must report ``ingester_running=False``
+        so the aggregator maps an empty feed to FAILED rather than
+        WARMING_UP.
+        """
+        return self.signer is not None
+
     def as_dict(self) -> dict[str, object]:
         """Serialize for the ``/health`` payload.
 

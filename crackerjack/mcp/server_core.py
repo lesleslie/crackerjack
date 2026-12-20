@@ -296,7 +296,14 @@ async def create_mcp_server(config: dict[str, t.Any] | None = None) -> t.Any | N
                     "checks": {
                         "skills_signer": {
                             "ok": False,
+                            "healthy": False,
+                            "status": "failed",
+                            "reason_codes": ["not_initialized"],
                             "error": "not initialized",
+                            "entities_count": 0,
+                            "last_updated_timestamp": None,
+                            "cycles_total": 0,
+                            "errors_total": 0,
                         },
                     },
                     "degraded_feeds": ["skills_signer"],

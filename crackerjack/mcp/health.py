@@ -52,11 +52,12 @@ def _signer_to_feed_state(state: SignerFeedState) -> HealthFeedState:
 
     The four mandatory signals (``entities_count``,
     ``last_updated_timestamp``, ``cycles_total``, ``errors_total``)
-    come straight from the signer state. The remaining fields get
-    conservative defaults: ``ingester_running=True`` once init
-    succeeded; the others ``None``/``0`` because ``SignerFeedState``
-    doesn't model those transitions (its error counter is a lifetime
-    count, not a windowed burn rate).
+    come straight from the signer state. ``ingester_running`` is the
+    signer's real availability, not a constant: a state without a
+    signer is a dead producer and must yield FAILED rather than
+    WARMING_UP. The remaining fields are ``None``/``0`` because
+    ``SignerFeedState`` doesn't model those transitions (its error
+    counter is a lifetime count, not a windowed burn rate).
     """
     manifest_dict = state.manifest.as_dict()
     return HealthFeedState(
@@ -67,7 +68,7 @@ def _signer_to_feed_state(state: SignerFeedState) -> HealthFeedState:
         last_error_at=None,
         errors_within_window=0,
         first_unhealthy_at=None,
-        ingester_running=True,
+        ingester_running=state.is_running(),
     )
 
 
@@ -108,6 +109,11 @@ def health_snapshot_to_envelope(snap: HealthSnapshot) -> dict[str, Any]:
 
     Adds a derived ``degraded_feeds`` key (per plan §1 acceptance
     gate) listing the feed names where ``healthy=False``.
+
+    Each per-feed entry keeps the four counters the mcp-common
+    aggregator produces (``entities_count``, ``last_updated_timestamp``,
+    ``cycles_total``, ``errors_total``) so Crackerjack's envelope has the
+    same shape as Oneiric's and Akosha's.
     """
     degraded_feeds = [
         feed_name
@@ -121,6 +127,10 @@ def health_snapshot_to_envelope(snap: HealthSnapshot) -> dict[str, Any]:
                 "status": verdict["status"].value,
                 "healthy": verdict["healthy"],
                 "reason_codes": [code.value for code in verdict["reason_codes"]],
+                "entities_count": verdict["entities_count"],
+                "last_updated_timestamp": verdict["last_updated_timestamp"],
+                "cycles_total": verdict["cycles_total"],
+                "errors_total": verdict["errors_total"],
             }
             for feed_name, verdict in snap["checks"].items()
         },

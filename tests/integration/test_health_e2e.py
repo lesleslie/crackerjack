@@ -18,6 +18,8 @@ from __future__ import annotations
 import time
 
 import pytest
+from mcp_common.health.aggregator import aggregate_feed_states
+from mcp_common.health.feed import HealthFeedState, StatusValue
 
 from crackerjack.mcp.health import (
     DEFAULT_HEALTH_FEED_HALFLIFE_SECONDS,
@@ -27,8 +29,6 @@ from crackerjack.mcp.health import (
     health_snapshot_to_envelope,
     status_to_http_code,
 )
-from mcp_common.health.aggregator import aggregate_feed_states
-from mcp_common.health.feed import HealthFeedState, StatusValue
 
 pytestmark = pytest.mark.integration
 
@@ -41,8 +41,7 @@ def test_health_feed_halflife_defaults_to_60() -> None:
     try:
         assert get_health_feed_halflife_seconds() == 60.0
         assert (
-            get_health_feed_halflife_seconds()
-            == DEFAULT_HEALTH_FEED_HALFLIFE_SECONDS
+            get_health_feed_halflife_seconds() == DEFAULT_HEALTH_FEED_HALFLIFE_SECONDS
         )
     finally:
         if saved is not None:
@@ -180,15 +179,66 @@ def test_envelope_shape_matches_canonical_healthsnapshot() -> None:
     assert set(envelope["checks"].keys()) == snap["checks"].keys()
 
 
+def test_envelope_keeps_four_aggregator_counters_per_feed() -> None:
+    """Each check carries the four counters mcp-common produces.
+
+    Oneiric keeps them on the wire; Crackerjack's envelope must match.
+    """
+    state = HealthFeedState(
+        entities_count=10,
+        last_updated_timestamp=1234.5,
+        cycles_total=10,
+        errors_total=2,
+        ingester_running=True,
+    )
+    snap = aggregate_feed_states({"test_feed": state}, halflife_seconds=60.0)
+    envelope = health_snapshot_to_envelope(snap)
+    check = envelope["checks"]["test_feed"]
+    assert check["entities_count"] == 10
+    assert check["last_updated_timestamp"] == 1234.5
+    assert check["cycles_total"] == 10
+    assert check["errors_total"] == 2
+
+
+def test_signer_feed_ingester_running_is_derived_from_the_signer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A dead signer producer reports ingester_running=False, not True."""
+    from crackerjack.mcp.health import _signer_to_feed_state
+    from crackerjack.mcp.signer_feed import SignerFeedState
+    from crackerjack.skills_signer import (
+        PubkeyManifest,
+        SkillsSigner,
+        build_pubkey_manifest,
+        generate_keypair,
+    )
+
+    dead_state = SignerFeedState(manifest=PubkeyManifest())
+    assert _signer_to_feed_state(dead_state).ingester_running is False
+
+    keypair = generate_keypair()
+    live_state = SignerFeedState(
+        manifest=build_pubkey_manifest(keypair),
+        signer=SkillsSigner.from_keypair(keypair),
+    )
+    live_state.record_cycle()
+    assert _signer_to_feed_state(live_state).ingester_running is True
+
+    dead_state.record_cycle()
+    monkeypatch.setattr("crackerjack.mcp.signer_feed._signer_feed_state", dead_state)
+    envelope = build_health_envelope()
+    assert envelope is not None
+    assert envelope["status"] == "failed"
+    assert "ingester_not_running" in envelope["reason_codes"]
+
+
 def test_build_health_snapshot_returns_none_when_uninitialized(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """During the pre-init warm-up window, build_health_snapshot
     must return ``None`` so the caller can translate to 503.
     """
-    monkeypatch.setattr(
-        "crackerjack.mcp.signer_feed._signer_feed_state", None
-    )
+    monkeypatch.setattr("crackerjack.mcp.signer_feed._signer_feed_state", None)
     assert build_health_snapshot() is None
     assert build_health_envelope() is None
 
@@ -200,7 +250,5 @@ def test_build_health_envelope_returns_uninitialized_envelope_when_none(
     envelope in the body. Verify the underlying functions stay
     None-returning; the translation lives in health_tools_wrapper.
     """
-    monkeypatch.setattr(
-        "crackerjack.mcp.signer_feed._signer_feed_state", None
-    )
+    monkeypatch.setattr("crackerjack.mcp.signer_feed._signer_feed_state", None)
     assert build_health_envelope() is None
