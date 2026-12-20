@@ -360,6 +360,9 @@ def _build_tool_commands(
         "no-conflict-markers": _python_module_command(
             "crackerjack.tools.no_conflict_markers"
         ),
+        "check-ble001-justification": _python_module_command(
+            "crackerjack.tools.check_ble001_justification"
+        ),
         "creosote": preferred_binary_command(
             "creosote",
             "--venv",

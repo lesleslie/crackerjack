@@ -297,6 +297,20 @@ FAST_HOOKS = [
             "See crackerjack.tools.no_conflict_markers."
         ),
     ),
+    HookDefinition(
+        name="check-ble001-justification",
+        timeout=120,
+        description=(
+            "Fails when a newly added `noqa: BLE001` suppression (added "
+            "lines of changed non-test Python files in `main...HEAD`) has "
+            "no recognised justification: a `TICKET-<TEAM>-<N>` token or "
+            "one of the contract names `cli_top_level`, "
+            "`mcp_tool_handler`, `tui_handler`, `health_probe`, "
+            "`background_task`. Pre-existing suppressions are ignored; "
+            "exits 0 quietly when `main` is not resolvable. "
+            "See crackerjack.tools.check_ble001_justification."
+        ),
+    ),
 ]
 
 COMPREHENSIVE_HOOKS = [
