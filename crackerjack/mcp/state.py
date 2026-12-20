@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import operator
 import time
 import typing as t
@@ -9,6 +10,8 @@ import uuid
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 
 class StageStatus(StrEnum):
@@ -403,7 +406,7 @@ class StateManager:
         except OSError, json.JSONDecodeError:
             pass
         except Exception:
-            pass
+            logger.debug("Failed to save session state", exc_info=True)
 
     def _load_state(self) -> bool:
         state_file = self.state_dir / "current_session.json"

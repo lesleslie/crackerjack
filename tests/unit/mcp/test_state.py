@@ -628,6 +628,22 @@ class TestStateManagerPersistence:
         assert "session_id" in data
         assert "start_time" in data
 
+    def test_save_state_sync_logs_and_swallows_write_failure(
+        self, tmp_path, monkeypatch, caplog
+    ) -> None:
+        """A failed write is logged and does not raise out of the saver."""
+        manager = StateManager(state_dir=tmp_path)
+
+        def _broken_dump(*args, **kwargs) -> None:
+            raise RuntimeError("disk full")
+
+        monkeypatch.setattr(json, "dump", _broken_dump)
+
+        with caplog.at_level("DEBUG", logger="crackerjack.mcp.state"):
+            manager._save_state_sync()
+
+        assert "Failed to save session state" in caplog.text
+
     def test_load_state_nonexistent(self, tmp_path) -> None:
         """Test loading non-existent state."""
         manager = StateManager(state_dir=tmp_path)
