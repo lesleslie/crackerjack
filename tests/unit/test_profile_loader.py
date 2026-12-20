@@ -4,6 +4,8 @@ Unit tests for profile loader module.
 Tests verify that profiles can be loaded, validated, and compared.
 """
 
+from __future__ import annotations
+
 import pytest
 import yaml
 from pathlib import Path
@@ -486,7 +488,7 @@ class TestLoadProfileFileNotFound:
         """When validation passes but file does not exist, FileNotFoundError is raised."""
         # Subclass so we can add a fake builtin profile name whose yaml file is missing.
         class TestLoader(ProfileLoader):
-            BUILTIN_PROFILES = ["quick", "ghost"]
+            BUILTIN_PROFILES = ("quick", "ghost")
 
         loader = TestLoader(profile_dir=tmp_path)
         # 'ghost' passes _validate_profile_name but has no file on disk.

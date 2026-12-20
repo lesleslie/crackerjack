@@ -13,6 +13,7 @@ Covers pure-function behavior of the README coverage badge generator:
 from __future__ import annotations
 
 from pathlib import Path
+from typing import ClassVar
 from unittest.mock import MagicMock
 
 import pytest
@@ -396,7 +397,7 @@ class TestBadgeUrlSnapshot:
     into README.md. If any of these change, the visual will break in the
     wild. We lock them here."""
 
-    SNAPSHOT_CASES = {
+    SNAPSHOT_CASES: ClassVar[dict[str, str]] = {
         "0.0": "https://img.shields.io/badge/coverage-0.0%25-red",
         "49.9": "https://img.shields.io/badge/coverage-49.9%25-red",
         "50.0": "https://img.shields.io/badge/coverage-50.0%25-yellow",
