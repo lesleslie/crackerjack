@@ -482,6 +482,14 @@ test-results/
 # source. Same rationale as `.ua/` above — never track them.
 .session-buddy/
 
+# Project-local MCP server config (local-only, per-machine).
+# `<repo>/.mcp.json` carries the harness's MCP server list — local ports,
+# extra experimental servers, credential-bearing headers — and varies per
+# developer/harness. The public repo ships `.mcp.json.sample` as the
+# template instead; the working file is never tracked. Already-tracked
+# files need `git rm --cached .mcp.json` per repo.
+/.mcp.json
+
 # === Bodai `.claude/` policy ===
 # Default-deny the entire .claude/ tree, then narrow allowlist for the
 # canonical durable subtrees. Settings.local.json + runtime artifacts
