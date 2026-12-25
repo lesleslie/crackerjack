@@ -97,7 +97,6 @@ documentation:
   essential_files:
     - AGENTS.md
     - CHANGELOG.md
-    - CLAUDE.md
     - NOTES.md
     - QWEN.md
     - README.md

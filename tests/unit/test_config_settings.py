@@ -478,7 +478,8 @@ class TestDocumentationSettings:
         assert settings.dry_run_by_default is False
         assert settings.backup_before_cleanup is True
         assert "README.md" in settings.essential_files
-        assert "CLAUDE.md" in settings.essential_files
+        assert "AGENTS.md" in settings.essential_files
+        assert "CLAUDE.md" not in settings.essential_files
 
     def test_custom_essential_files(self):
         """Test custom essential files list."""

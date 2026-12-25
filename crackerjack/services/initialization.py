@@ -17,6 +17,10 @@ from .git import GitService
 from .input_validator import get_input_validator, validate_and_sanitize_path
 
 
+def _crackerjack_project_root() -> Path:
+    return Path(__file__).parent.parent.parent
+
+
 class InitializationService:
     def __init__(
         self,
@@ -53,21 +57,21 @@ class InitializationService:
 
     def validate_project_structure(self) -> bool:
         try:
-            claude_md = Path.cwd() / "CLAUDE.md"
-            if not claude_md.exists():
+            agents_md = Path.cwd() / "AGENTS.md"
+            if not agents_md.exists():
                 self.console.print(
-                    "[yellow]⚠️ Warning: CLAUDE.md not found. "
+                    "[yellow]⚠️ Warning: AGENTS.md not found. "
                     "Run 'python -m crackerjack init' to create it.[/yellow]"
                 )
                 return False
 
-            content = claude_md.read_text()
+            content = agents_md.read_text()
             crackerjack_start_marker = "<!-- CRACKERJACK INTEGRATION START -->"
             crackerjack_end_marker = "<!-- CRACKERJACK INTEGRATION END -->"
 
             if crackerjack_start_marker not in content:
                 self.console.print(
-                    "[yellow]⚠️ Warning: CLAUDE.md missing crackerjack section. "
+                    "[yellow]⚠️ Warning: AGENTS.md missing crackerjack section. "
                     "Run 'python -m crackerjack init --force' to add it.[/yellow]"
                 )
                 return False
@@ -75,6 +79,8 @@ class InitializationService:
             essential_principles = [
                 "Check yourself before you wreck yourself",
                 "Take the time to do things right the first time",
+                "Coverage ratchet",
+                "Cognitive complexity",
             ]
 
             start_idx = content.find(crackerjack_start_marker)
@@ -92,7 +98,7 @@ class InitializationService:
 
                 if missing_principles:
                     self.console.print(
-                        f"[yellow]⚠️ Warning: CLAUDE.md missing current crackerjack standards: "
+                        f"[yellow]⚠️ Warning: AGENTS.md missing current crackerjack standards: "
                         f"{', '.join(missing_principles)}. "
                         "Run 'python -m crackerjack init --force' to update.[/yellow]"
                     )
@@ -101,7 +107,7 @@ class InitializationService:
             return True
         except Exception as e:
             self.console.print(
-                f"[yellow]⚠️ Warning: Could not validate CLAUDE.md: {e}[/yellow]"
+                f"[yellow]⚠️ Warning: Could not validate AGENTS.md: {e}[/yellow]"
             )
             return False
 
@@ -188,7 +194,7 @@ class InitializationService:
         return {
             "pyproject.toml": "smart_merge",
             ".gitignore": "smart_merge_gitignore",
-            "CLAUDE.md": "smart_append",
+            "AGENTS.md": "smart_append",
             "RULES.md": "replace_if_missing",
             "example.mcp.json": "special",
         }
@@ -289,11 +295,13 @@ class InitializationService:
             self._process_mcp_config(target_path, force, results)
             return
 
-        crackerjack_project_root = Path(__file__).parent.parent.parent
+        crackerjack_project_root = _crackerjack_project_root()
         source_file = crackerjack_project_root / file_name
         target_file = target_path / file_name
 
-        if not source_file.exists():
+        # AGENTS.md content is generated in-process; installed wheels do not
+        # ship the repository's own AGENTS.md (nor should it be copied).
+        if file_name != "AGENTS.md" and not source_file.exists():
             self._handle_missing_source_file(file_name, results)
             return
 
@@ -422,7 +430,7 @@ class InitializationService:
         force: bool,
         results: dict[str, t.Any],
     ) -> None:
-        crackerjack_project_root = Path(__file__).parent.parent.parent
+        crackerjack_project_root = _crackerjack_project_root()
         source_file = crackerjack_project_root / "example.mcp.json"
 
         target_file = target_path / ".mcp.json"
@@ -518,11 +526,17 @@ class InitializationService:
         except Exception as e:
             self.console.print(f"[yellow]⚠️[/yellow] Could not git add .mcp.json: {e}")
 
-    def _generate_project_claude_content(self, project_name: str) -> str:
+    def _generate_project_agents_content(self, project_name: str) -> str:
         return """
 
 
 This project uses crackerjack for Python project management and quality assurance.
+
+
+Core principles:
+
+- **Check yourself before you wreck yourself**: Validate your work before considering it complete
+- **Take the time to do things right the first time**: Quality comes first
 
 
 For optimal development experience with this crackerjack - enabled project, use these specialized agents:
@@ -596,8 +610,14 @@ This project is enhanced by crackerjack's intelligent Python project management.
         results: dict[str, t.Any],
     ) -> None:
         try:
-            if file_name == "CLAUDE.md" and project_name != "crackerjack":
-                source_content = self._generate_project_claude_content(project_name)
+            if file_name == "AGENTS.md":
+                source_content = self._generate_project_agents_content(project_name)
+            elif source_file.resolve() == target_file.resolve():
+                msg = (
+                    f"Refusing to append {file_name} to itself: "
+                    f"{redact_path(target_file)}"
+                )
+                raise ValueError(msg)
             else:
                 source_content = self._read_and_process_content(
                     source_file,

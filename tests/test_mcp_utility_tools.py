@@ -294,24 +294,25 @@ class TestCheckClaudeMdMissing:
     """Tests for _check_claude_md_missing function."""
 
     def test_returns_none_when_file_exists(self, tmp_path) -> None:
-        """Test returns None when CLAUDE.md exists."""
-        claude_md = tmp_path / "CLAUDE.md"
-        claude_md.write_text("# CLAUDE.md")
+        """Test returns None when AGENTS.md exists."""
+        agents_md = tmp_path / "AGENTS.md"
+        agents_md.write_text("# AGENTS.md")
 
-        result = _check_claude_md_missing(claude_md)
+        result = _check_claude_md_missing(agents_md)
 
         assert result is None
 
     def test_returns_issues_when_file_missing(self, tmp_path) -> None:
-        """Test returns issues dict when CLAUDE.md is missing."""
-        claude_md = tmp_path / "CLAUDE.md"
+        """Test returns issues dict when AGENTS.md is missing."""
+        agents_md = tmp_path / "AGENTS.md"
 
-        result = _check_claude_md_missing(claude_md)
+        result = _check_claude_md_missing(agents_md)
 
         assert result is not None
         assert result["valid"] is False
         assert "not found" in result["issues"][0].lower()
-        assert "suggestions" in result
+        assert "AGENTS.md" in result["issues"][0]
+        assert any("AGENTS.md" in s for s in result["suggestions"])
 
 
 class TestCheckIntegrationMarkers:
@@ -319,9 +320,9 @@ class TestCheckIntegrationMarkers:
 
     def test_returns_issues_when_marker_missing(self) -> None:
         """Test returns issues when crackerjack marker is missing."""
-        content = "# CLAUDE.md\n\nSome content without markers."
+        content = "# AGENTS.md\n\nSome content without markers."
 
-        issues, suggestions = _check_integration_markers(content, Path("CLAUDE.md"))
+        issues, suggestions = _check_integration_markers(content, Path("AGENTS.md"))
 
         assert len(issues) > 0
         assert "integration" in issues[0].lower()
@@ -329,14 +330,14 @@ class TestCheckIntegrationMarkers:
     def test_returns_empty_when_marker_present(self) -> None:
         """Test returns empty lists when marker is present."""
         content = """
-# CLAUDE.md
+# AGENTS.md
 
 <!-- CRACKERJACK INTEGRATION START -->
 Some integration content
 <!-- CRACKERJACK INTEGRATION END -->
 """
 
-        issues, suggestions = _check_integration_markers(content, Path("CLAUDE.md"))
+        issues, suggestions = _check_integration_markers(content, Path("AGENTS.md"))
 
         assert len(issues) == 0
         assert len(suggestions) == 0
@@ -375,7 +376,7 @@ class TestExtractCrackerjackSection:
     def test_extracts_section_when_both_markers_present(self) -> None:
         """Test extracts section when both markers are present."""
         content = """
-# CLAUDE.md
+# AGENTS.md
 
 Some content
 
@@ -414,20 +415,20 @@ class TestPerformClaudeMdValidation:
     """Tests for _perform_claude_md_validation function."""
 
     def test_returns_missing_when_file_not_found(self, tmp_path) -> None:
-        """Test returns missing result when CLAUDE.md doesn't exist."""
+        """Test returns missing result when AGENTS.md doesn't exist."""
         result = _perform_claude_md_validation(tmp_path)
 
         assert result["valid"] is False
         assert any("not found" in issue.lower() for issue in result["issues"])
 
     def test_returns_valid_for_complete_claude_md(self, tmp_path) -> None:
-        """Test returns valid for complete CLAUDE.md file."""
+        """Test returns valid for complete AGENTS.md file."""
         # All four ``essential_principles`` must live inside the
         # ``<!-- CRACKERJACK INTEGRATION START/END -->`` block — the
         # validator only inspects that section.
-        claude_md = tmp_path / "CLAUDE.md"
-        claude_md.write_text(
-            "# CLAUDE.md\n\n"
+        agents_md = tmp_path / "AGENTS.md"
+        agents_md.write_text(
+            "# AGENTS.md\n\n"
             "<!-- CRACKERJACK INTEGRATION START -->\n"
             "Check yourself before you wreck yourself\n"
             "Take the time to do things right the first time\n"
@@ -443,9 +444,9 @@ class TestPerformClaudeMdValidation:
 
     def test_detects_missing_integration_markers(self, tmp_path) -> None:
         """Test detects missing integration markers."""
-        claude_md = tmp_path / "CLAUDE.md"
-        claude_md.write_text("""
-# CLAUDE.md
+        agents_md = tmp_path / "AGENTS.md"
+        agents_md.write_text("""
+# AGENTS.md
 
 Check yourself before you wreck yourself
 Take the time to do things right the first time
@@ -489,14 +490,14 @@ class TestUpdateClaudeMdIfNeeded:
             mock_service = MagicMock()
             mock_service.initialize_project_full.return_value = {
                 "success": True,
-                "files_copied": ["CLAUDE.md"],
+                "files_copied": ["AGENTS.md"],
             }
             mock_init.return_value = mock_service
 
             result = _update_claude_md_if_needed(tmp_path, context)
 
             assert result["success"] is True
-            assert "CLAUDE.md" in result["files_updated"]
+            assert "AGENTS.md" in result["files_updated"]
 
 
 class TestRegisterUtilityTools:

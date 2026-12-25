@@ -2,7 +2,7 @@
 
 import tempfile
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import pytest
 from rich.console import Console
@@ -52,7 +52,7 @@ class TestInitializationService:
         expected_files = {
             "pyproject.toml",
             ".gitignore",
-            "CLAUDE.md",
+            "AGENTS.md",
             "RULES.md",
             "example.mcp.json",
         }
@@ -104,7 +104,6 @@ class TestInitializationService:
         """Test that other config files are still processed."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             target_path = Path(tmp_dir)
-            test_file = target_path / "pyproject.toml"
 
             # Instead of mocking filesystem operations, let's test the actual behavior
             # by checking that the method doesn't raise an exception when processing

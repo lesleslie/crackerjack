@@ -86,16 +86,37 @@ class ConfigMergeService(ConfigMergeServiceProtocol):
         existing_content = target_path.read_text()
 
         if start_marker in existing_content:
-            if force:
-                start_idx = existing_content.find(start_marker)
-                end_idx = existing_content.find(end_marker)
-                if end_idx != -1:
-                    end_idx += len(end_marker)
-                    existing_content = (
-                        existing_content[:start_idx] + existing_content[end_idx:]
-                    ).strip()
+            if not force:
+                return existing_content
 
-            return existing_content
+            start_idx = existing_content.find(start_marker)
+            end_idx = existing_content.find(end_marker)
+            if end_idx == -1:
+                msg = (
+                    f"Malformed marker section in {redact_path(target_path)}: "
+                    f"start marker {start_marker!r} found without end marker "
+                    f"{end_marker!r}"
+                )
+                raise ValueError(msg)
+
+            end_idx += len(end_marker)
+            before = existing_content[:start_idx].rstrip()
+            after = existing_content[end_idx:].lstrip()
+            block = f"{start_marker}\n{source_content.strip()}\n{end_marker}\n"
+
+            if before and after:
+                merged_content = f"{before}\n\n{block}\n{after}\n"
+            elif before:
+                merged_content = f"{before}\n\n{block}"
+            elif after:
+                merged_content = f"{block}\n{after}\n"
+            else:
+                merged_content = block
+
+            self.logger.info(
+                f"Refreshed marker section in file path={redact_path(target_path)}"
+            )
+            return merged_content
 
         merged_content = existing_content.strip() + "\n\n" + start_marker + "\n"
         merged_content += source_content.strip() + "\n"

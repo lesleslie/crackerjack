@@ -158,7 +158,6 @@ class DocumentationSettings(OneiricMCPConfig):
     essential_files: list[str] = [
         "AGENTS.md",
         "CHANGELOG.md",
-        "CLAUDE.md",
         "NOTES.md",
         "QWEN.md",
         "README.md",

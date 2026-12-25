@@ -431,9 +431,9 @@ def _register_analyze_tool(mcp_app: t.Any) -> None:
 def _register_claude_md_validator_tool(mcp_app: t.Any) -> None:
     @mcp_app.tool(name="crackerjack_validate_claude_md")
     async def validate_claude_md(args: str = "", kwargs: str = "{}") -> str:
-        """Validate the project's CLAUDE.md file.
+        """Validate the project's AGENTS.md file.
 
-        Checks that CLAUDE.md exists, that it carries the Crackerjack
+        Checks that AGENTS.md exists, that it carries the Crackerjack
         integration section, and that the section states the core quality
         principles. With the update flag it also rewrites the file when
         validation failed.
@@ -441,7 +441,7 @@ def _register_claude_md_validator_tool(mcp_app: t.Any) -> None:
         Parameters
         ----------
         args
-            Pass ``--update`` to rewrite CLAUDE.md when validation fails.
+            Pass ``--update`` to rewrite AGENTS.md when validation fails.
         kwargs
             JSON object string. ``update`` enables the same rewrite and
             ``project_path`` selects the project to validate (defaults to
@@ -489,7 +489,7 @@ def _register_claude_md_validator_tool(mcp_app: t.Any) -> None:
             )
 
         except Exception as e:
-            return _create_error_response(f"CLAUDE.md validation failed: {e}")
+            return _create_error_response(f"AGENTS.md validation failed: {e}")
 
 
 def _check_claude_md_missing(file_path: Path) -> dict[str, t.Any] | None:
@@ -497,9 +497,9 @@ def _check_claude_md_missing(file_path: Path) -> dict[str, t.Any] | None:
         return None
     return {
         "valid": False,
-        "issues": ["CLAUDE.md file not found"],
+        "issues": ["AGENTS.md file not found"],
         "suggestions": [
-            "Run 'python -m crackerjack init' to create CLAUDE.md",
+            "Run 'python -m crackerjack init' to create AGENTS.md",
         ],
         "file_path": file_path,
     }
@@ -544,7 +544,7 @@ def _check_quality_principles(
         if principle not in crackerjack_section:
             issues.append(f"Missing: {description}")
             suggestions.append(
-                f"Ensure '{principle}' is in CLAUDE.md crackerjack section"
+                f"Ensure '{principle}' is in AGENTS.md crackerjack section"
             )
 
     return issues, suggestions
@@ -563,17 +563,17 @@ def _extract_crackerjack_section(content: str) -> str | None:
 
 
 def _perform_claude_md_validation(project_path: Path) -> dict[str, t.Any]:
-    claude_md = project_path / "CLAUDE.md"
+    agents_md = project_path / "AGENTS.md"
 
-    missing_result = _check_claude_md_missing(claude_md)
+    missing_result = _check_claude_md_missing(agents_md)
     if missing_result is not None:
         return missing_result
 
-    content = claude_md.read_text()
+    content = agents_md.read_text()
     issues = []
     suggestions = []
 
-    marker_issues, marker_suggestions = _check_integration_markers(content, claude_md)
+    marker_issues, marker_suggestions = _check_integration_markers(content, agents_md)
     issues.extend(marker_issues)
     suggestions.extend(marker_suggestions)
 
@@ -590,7 +590,7 @@ def _perform_claude_md_validation(project_path: Path) -> dict[str, t.Any]:
         "valid": not issues,
         "issues": issues,
         "suggestions": suggestions,
-        "file_path": str(claude_md),
+        "file_path": str(agents_md),
     }
 
 

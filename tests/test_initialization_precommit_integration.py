@@ -98,13 +98,16 @@ class TestInitializationPrecommitHandling:
             expected_files = [
                 "pyproject.toml",
                 ".gitignore",
-                "CLAUDE.md",
+                "AGENTS.md",
                 "RULES.md",
             ]
 
             for filename in expected_files:
                 file_path = target_path / filename
                 assert file_path.exists(), f"{filename} should be created during initialization"
+
+            assert not (target_path / "CLAUDE.md").exists(), \
+                "CLAUDE.md should not be created during initialization"
 
     def test_config_files_dict_excludes_precommit(
         self, console, filesystem, git_service,
@@ -127,7 +130,7 @@ class TestInitializationPrecommitHandling:
             expected_keys = {
                 "pyproject.toml",
                 ".gitignore",
-                "CLAUDE.md",
+                "AGENTS.md",
                 "RULES.md",
                 "example.mcp.json",
             }

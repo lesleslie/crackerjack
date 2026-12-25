@@ -111,7 +111,7 @@ ______________________________________________________________________
 | `clean_crackerjack(args: str = "", kwargs: str = "{}") -> str` | `args` = scope in `{temp, progress, cache, all}`; `kwargs` = `{dry_run: bool, older_than: int}`. | Delete old `crackerjack-*.log`, `.coverage.*`, `progress_dir/*.json`. **Note:** `cache` scope is currently a no-op (`pass` in `_execute_cleanup_operations`); only `temp` and `progress` perform real work. |
 | `config_crackerjack(args: str = "", kwargs: str = "{}") -> str` | `args` = `list \| get <key> \| validate`. | Read-only dump of `CrackerjackSettings.model_dump()`. |
 | `analyze_crackerjack(args: str = "", kwargs: str = "{}") -> str` | `args` = scope; `kwargs` = `{report_format: str}`. | **MOCKED.** Returns `{"status": "mock_success", ...}`. Real implementation pending. |
-| `validate_claude_md(args: str = "", kwargs: str = "{}") -> str` | `args` may contain `--update`; `kwargs` = `{update: bool, project_path: str}`. | Validates `CLAUDE.md` against Crackerjack integration markers + essential principles. With `update=true`, may rewrite `CLAUDE.md` via `InitializationService.initialize_project_full(force=True)`. |
+| `validate_claude_md(args: str = "", kwargs: str = "{}") -> str` | `args` may contain `--update`; `kwargs` = `{update: bool, project_path: str}`. | Validates `AGENTS.md` against Crackerjack integration markers + essential principles. With `update=true`, attempts an `InitializationService.initialize_project_full(force=True)` rewrite when validation fails. |
 
 ### 3.4 `doc_tools` (`doc_tools.py`) — STANDARD+
 
@@ -278,7 +278,7 @@ ______________________________________________________________________
 | Monitoring | `progress_dir/*.json`, in-process `state_manager` | None |
 | Semantic search | `.crackerjack/semantic_index.db` | Same DB (embeddings + chunks) |
 | Progress | `progress_dir/job-<id>.json`, `current_session.json` | Same files |
-| Admin / utility | `CrackerjackSettings`, `CLAUDE.md` | `CLAUDE.md` (conditional via `update=true`) |
+| Admin / utility | `CrackerjackSettings`, `AGENTS.md` | `AGENTS.md` (conditional via `update=true`) |
 
 ______________________________________________________________________
 
