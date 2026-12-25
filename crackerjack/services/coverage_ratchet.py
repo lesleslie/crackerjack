@@ -84,7 +84,7 @@ def enforced_floor(measured_coverage: float) -> float:
     a real regression (the coverage cannot drop a full point without
     the gate noticing) while leaving room for ordinary churn.
 
-    The CLAUDE.md claim is the other side of the same coin: it rounds
+    The AGENTS.md claim is the other side of the same coin: it rounds
     UP to the whole percentage above the measurement, because the
     release audit compares the claim against the floor and the
     measured value.

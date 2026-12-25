@@ -457,7 +457,6 @@ EXCLUDED_DIRS = {
 
 EXCLUDED_PATHS = {
     "docs/plans/PLAN_INDEX.md",
-    "CLAUDE.md",
     "AGENTS.md",
     "README.md",
 }

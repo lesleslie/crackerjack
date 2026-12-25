@@ -10,7 +10,7 @@ This script converges one repo onto the fleet standard:
 
 - ``pyproject.toml`` — ``[tool.ruff] line-length`` and
   ``[tool.pylint.format] max-line-length``
-- ``CLAUDE.md`` / ``AGENTS.md`` / ``.claude/**`` — the live guidance that
+- ``AGENTS.md`` / ``.claude/**`` — the live guidance that
   states the limit to agents and to humans
 - optionally, a ``ruff format`` pass over the repo's Python sources
 
@@ -40,10 +40,7 @@ from pathlib import Path
 DEFAULT_TARGET = 88
 
 # Files whose text carries the live line-length guidance.
-GUIDANCE_FILES = (
-    "CLAUDE.md",
-    "AGENTS.md",
-)
+GUIDANCE_FILES = ("AGENTS.md",)
 
 GUIDANCE_GLOBS = (
     ".claude/agents/*.md",

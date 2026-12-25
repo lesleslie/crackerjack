@@ -1,4 +1,5 @@
 """Tests for crackerjack.checks.release_audit."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -58,20 +59,18 @@ def good_project(tmp_path: Path) -> Path:
     # after the staleness window and break these tests on a timer.
     ratchet_path = dst / "ratchet.json"
     ratchet_data = json.loads(ratchet_path.read_text())
-    ratchet_data["generated_at"] = datetime.datetime.now(
-        datetime.UTC
-    ).isoformat()
+    ratchet_data["generated_at"] = datetime.datetime.now(datetime.UTC).isoformat()
     ratchet_path.write_text(json.dumps(ratchet_data, indent=2))
 
     return dst
 
 
 def test_all_claims_valid(good_project: Path) -> None:
-    """When CHANGELOG and CLAUDE.md claims match reality, report passes."""
+    """When CHANGELOG and AGENTS.md claims match reality, report passes."""
     report = check_release_audit(
         project_root=good_project,
         changelog_path=good_project / "good_changelog.md",
-        claude_md_path=good_project / "good_claude.md",
+        agents_md_path=good_project / "good_claude.md",
         pyproject_path=good_project / "pyproject.toml",
         ratchet_path=good_project / "ratchet.json",
         source_root=good_project / "source_root",
@@ -86,7 +85,7 @@ def test_missing_symbol_claim_fails(good_project: Path) -> None:
     report = check_release_audit(
         project_root=good_project,
         changelog_path=good_project / "missing_symbol_changelog.md",
-        claude_md_path=good_project / "good_claude.md",
+        agents_md_path=good_project / "good_claude.md",
         pyproject_path=good_project / "pyproject.toml",
         ratchet_path=good_project / "ratchet.json",
         source_root=good_project / "source_root",
@@ -100,21 +99,23 @@ def test_lingering_symbol_claim_fails(good_project: Path) -> None:
     report = check_release_audit(
         project_root=good_project,
         changelog_path=good_project / "lingering_symbol_changelog.md",
-        claude_md_path=good_project / "good_claude.md",
+        agents_md_path=good_project / "good_claude.md",
         pyproject_path=good_project / "pyproject.toml",
         ratchet_path=good_project / "ratchet.json",
         source_root=good_project / "source_root",
         test_root=good_project,
     )
     assert not report.passed
-    assert any("new_method" in r.message and "removed" in r.message for r in report.results)
+    assert any(
+        "new_method" in r.message and "removed" in r.message for r in report.results
+    )
 
 
 def test_wrong_version_fails(good_project: Path) -> None:
     report = check_release_audit(
         project_root=good_project,
         changelog_path=good_project / "good_changelog.md",
-        claude_md_path=good_project / "wrong_version_claude.md",
+        agents_md_path=good_project / "wrong_version_claude.md",
         pyproject_path=good_project / "pyproject.toml",
         ratchet_path=good_project / "ratchet.json",
         source_root=good_project / "source_root",
@@ -128,7 +129,7 @@ def test_wrong_coverage_fails(good_project: Path) -> None:
     report = check_release_audit(
         project_root=good_project,
         changelog_path=good_project / "good_changelog.md",
-        claude_md_path=good_project / "wrong_coverage_claude.md",
+        agents_md_path=good_project / "wrong_coverage_claude.md",
         pyproject_path=good_project / "pyproject.toml",
         ratchet_path=good_project / "ratchet.json",
         source_root=good_project / "source_root",
@@ -142,7 +143,7 @@ def test_wrong_test_count_fails(good_project: Path) -> None:
     report = check_release_audit(
         project_root=good_project,
         changelog_path=good_project / "good_changelog.md",
-        claude_md_path=good_project / "wrong_count_claude.md",
+        agents_md_path=good_project / "wrong_count_claude.md",
         pyproject_path=good_project / "pyproject.toml",
         ratchet_path=good_project / "ratchet.json",
         source_root=good_project / "source_root",
@@ -156,7 +157,7 @@ def test_missing_path_fails(good_project: Path) -> None:
     report = check_release_audit(
         project_root=good_project,
         changelog_path=good_project / "good_changelog.md",
-        claude_md_path=good_project / "missing_path_claude.md",
+        agents_md_path=good_project / "missing_path_claude.md",
         pyproject_path=good_project / "pyproject.toml",
         ratchet_path=good_project / "ratchet.json",
         source_root=good_project / "source_root",
@@ -167,11 +168,11 @@ def test_missing_path_fails(good_project: Path) -> None:
 
 
 def test_empty_inputs_pass(good_project: Path) -> None:
-    """Empty CHANGELOG + CLAUDE.md produces no claims → passes."""
+    """Empty CHANGELOG + AGENTS.md produces no claims → passes."""
     report = check_release_audit(
         project_root=good_project,
         changelog_path=good_project / "empty_changelog.md",
-        claude_md_path=good_project / "empty_claude.md",
+        agents_md_path=good_project / "empty_claude.md",
         pyproject_path=good_project / "pyproject.toml",
         ratchet_path=good_project / "ratchet.json",
         source_root=good_project / "source_root",
@@ -185,7 +186,7 @@ def test_malformed_changelog_does_not_crash(good_project: Path) -> None:
     report = check_release_audit(
         project_root=good_project,
         changelog_path=good_project / "malformed_changelog.md",
-        claude_md_path=good_project / "good_claude.md",
+        agents_md_path=good_project / "good_claude.md",
         pyproject_path=good_project / "pyproject.toml",
         ratchet_path=good_project / "ratchet.json",
         source_root=good_project / "source_root",
@@ -318,8 +319,8 @@ class TestFilePathClaimDetection:
         (tmp_path / "scripts").mkdir()
         (tmp_path / "scripts" / "audit_cli_inventory.py").write_text("# script")
         (tmp_path / "mahavishnu").mkdir()  # source_root
-        # Minimal CLAUDE.md (the audit bails if this is missing).
-        (tmp_path / "CLAUDE.md").write_text("# Project\n")
+        # Minimal AGENTS.md (the audit bails if this is missing).
+        (tmp_path / "AGENTS.md").write_text("# Project\n")
 
         changelog = tmp_path / "CHANGELOG.md"
         changelog.write_text(
@@ -334,7 +335,7 @@ class TestFilePathClaimDetection:
         report = check_release_audit(
             project_root=tmp_path,
             changelog_path=changelog,
-            claude_md_path=tmp_path / "CLAUDE.md",
+            agents_md_path=tmp_path / "AGENTS.md",
             pyproject_path=tmp_path / "pyproject.toml",
             ratchet_path=None,
             source_root=tmp_path / "mahavishnu",
@@ -344,8 +345,7 @@ class TestFilePathClaimDetection:
         file_results = [
             r
             for r in report.results
-            if r.claim is not None
-            and getattr(r.claim, "is_file_path", False)
+            if r.claim is not None and getattr(r.claim, "is_file_path", False)
         ]
         assert file_results, "no file-path claim was extracted"
         assert all(r.passed for r in file_results), (
@@ -358,7 +358,7 @@ class TestFilePathClaimDetection:
     ) -> None:
         """File-path Added claim fails when the file does not exist on disk."""
         (tmp_path / "mahavishnu").mkdir()
-        (tmp_path / "CLAUDE.md").write_text("# Project\n")
+        (tmp_path / "AGENTS.md").write_text("# Project\n")
         changelog = tmp_path / "CHANGELOG.md"
         changelog.write_text(
             "# Changelog\n"
@@ -372,7 +372,7 @@ class TestFilePathClaimDetection:
         report = check_release_audit(
             project_root=tmp_path,
             changelog_path=changelog,
-            claude_md_path=tmp_path / "CLAUDE.md",
+            agents_md_path=tmp_path / "AGENTS.md",
             pyproject_path=tmp_path / "pyproject.toml",
             ratchet_path=None,
             source_root=tmp_path / "mahavishnu",
@@ -399,7 +399,7 @@ class TestFilePathClaimDetection:
     ) -> None:
         """File-path Removed claim passes when the file is no longer on disk."""
         (tmp_path / "mahavishnu").mkdir()
-        (tmp_path / "CLAUDE.md").write_text("# Project\n")
+        (tmp_path / "AGENTS.md").write_text("# Project\n")
         # No scripts/ directory created; the file is genuinely gone.
         changelog = tmp_path / "CHANGELOG.md"
         changelog.write_text(
@@ -414,7 +414,7 @@ class TestFilePathClaimDetection:
         report = check_release_audit(
             project_root=tmp_path,
             changelog_path=changelog,
-            claude_md_path=tmp_path / "CLAUDE.md",
+            agents_md_path=tmp_path / "AGENTS.md",
             pyproject_path=tmp_path / "pyproject.toml",
             ratchet_path=None,
             source_root=tmp_path / "mahavishnu",
@@ -423,8 +423,7 @@ class TestFilePathClaimDetection:
         file_results = [
             r
             for r in report.results
-            if r.claim is not None
-            and getattr(r.claim, "is_file_path", False)
+            if r.claim is not None and getattr(r.claim, "is_file_path", False)
         ]
         assert file_results
         assert all(r.passed for r in file_results)
@@ -437,7 +436,7 @@ class TestFilePathClaimDetection:
         (tmp_path / "scripts").mkdir()
         (tmp_path / "scripts" / "still_here.py").write_text("# still here")
         (tmp_path / "mahavishnu").mkdir()
-        (tmp_path / "CLAUDE.md").write_text("# Project\n")
+        (tmp_path / "AGENTS.md").write_text("# Project\n")
         changelog = tmp_path / "CHANGELOG.md"
         changelog.write_text(
             "# Changelog\n"
@@ -451,7 +450,7 @@ class TestFilePathClaimDetection:
         report = check_release_audit(
             project_root=tmp_path,
             changelog_path=changelog,
-            claude_md_path=tmp_path / "CLAUDE.md",
+            agents_md_path=tmp_path / "AGENTS.md",
             pyproject_path=tmp_path / "pyproject.toml",
             ratchet_path=None,
             source_root=tmp_path / "mahavishnu",

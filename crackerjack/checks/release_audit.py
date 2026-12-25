@@ -3,10 +3,10 @@
 Verifies that:
 1. CHANGELOG "Added" claims have corresponding source symbols
 2. CHANGELOG "Removed" claims no longer have those source symbols
-3. CLAUDE.md version claim matches pyproject.toml
-4. CLAUDE.md coverage claim matches .coverage-ratchet.json
-5. CLAUDE.md test count claim matches pytest --collect-only
-6. CLAUDE.md package structure paths exist on disk
+3. AGENTS.md version claim matches pyproject.toml
+4. AGENTS.md coverage claim matches .coverage-ratchet.json
+5. AGENTS.md test count claim matches pytest --collect-only
+6. AGENTS.md package structure paths exist on disk
 
 The CHANGELOG claims checked are the ones in the release being
 published — the topmost version section. Historical sections are not
@@ -45,7 +45,7 @@ class ChangelogClaim:
 
 
 @dataclass(frozen=True)
-class ClaudeClaim:
+class InstructionClaim:
     kind: str  # "version" | "coverage" | "test_count" | "package_path"
     value: str
     context: str = ""
@@ -54,8 +54,8 @@ class ClaudeClaim:
 @dataclass(frozen=True)
 class VerifyResult:
     passed: bool
-    source: str  # "changelog" | "claude_md"
-    claim: ChangelogClaim | ClaudeClaim | None
+    source: str  # "changelog" | "agents_md"
+    claim: ChangelogClaim | InstructionClaim | None
     message: str
 
 
@@ -176,22 +176,24 @@ def _parse_changelog(text: str) -> list[ChangelogClaim]:
     return claims
 
 
-def _parse_claude_md(text: str) -> list[ClaudeClaim]:
-    """Parse CLAUDE.md for version, coverage, test_count, package_path claims."""
-    claims: list[ClaudeClaim] = []
+def _parse_agents_md(text: str) -> list[InstructionClaim]:
+    """Parse AGENTS.md for version, coverage, test_count, package_path claims."""
+    claims: list[InstructionClaim] = []
     for line in text.splitlines():
         # Version: "Current Status: vX.Y.Z"
         m = re.search(r"Current Status:\s*v?(\d+\.\d+(?:\.\d+)?)", line)
         if m:
             claims.append(
-                ClaudeClaim(kind="version", value=m.group(1), context=line.strip())
+                InstructionClaim(kind="version", value=m.group(1), context=line.strip())
             )
             continue
         # Coverage: "X% line coverage" or "X% coverage"
         m = re.search(r"(\d+)\s*%\s*(?:line\s+)?coverage", line, re.IGNORECASE)
         if m:
             claims.append(
-                ClaudeClaim(kind="coverage", value=m.group(1), context=line.strip())
+                InstructionClaim(
+                    kind="coverage", value=m.group(1), context=line.strip()
+                )
             )
             continue
         # Test count: require canonical claim form "N tests total" (or
@@ -200,14 +202,18 @@ def _parse_claude_md(text: str) -> list[ClaudeClaim]:
         m = re.search(r"(\d+)\s+tests?\s+total", line, re.IGNORECASE)
         if m:
             claims.append(
-                ClaudeClaim(kind="test_count", value=m.group(1), context=line.strip())
+                InstructionClaim(
+                    kind="test_count", value=m.group(1), context=line.strip()
+                )
             )
             continue
         # Package path: bullet under ## Package Structure
         m = re.match(r"\s*-\s+`?([\w/]+\.py)`?", line)
         if m:
             claims.append(
-                ClaudeClaim(kind="package_path", value=m.group(1), context=line.strip())
+                InstructionClaim(
+                    kind="package_path", value=m.group(1), context=line.strip()
+                )
             )
     return claims
 
@@ -516,7 +522,7 @@ def _ratchet_defect_message(ratchet_path: Path) -> str:
 RATCHET_MAX_AGE_DAYS = 30
 
 
-# Tolerance (in percentage points) for the CLAUDE.md coverage claim vs
+# Tolerance (in percentage points) for the AGENTS.md coverage claim vs
 # the measured coverage in `coverage.json`. The audit permits the claim
 # to drift up to this many points from measured — this absorbs noise
 # from committing partial work or from small test suites skewing the
@@ -641,77 +647,77 @@ def _count_tests(test_root: Path) -> int | None:
     return None
 
 
-def _verify_version(claim: ClaudeClaim, pyproject_path: Path) -> VerifyResult:
+def _verify_version(claim: InstructionClaim, pyproject_path: Path) -> VerifyResult:
     actual = _read_pyproject_version(pyproject_path)
     if actual is None:
         return VerifyResult(
             False,
-            "claude_md",
+            "agents_md",
             claim,
-            f"CLAUDE.md claims version {claim.value} but pyproject.toml version could not be read",
+            f"AGENTS.md claims version {claim.value} but pyproject.toml version could not be read",
         )
     if claim.value == actual:
         return VerifyResult(
             True,
-            "claude_md",
+            "agents_md",
             claim,
-            f"CLAUDE.md: version '{claim.value}' matches pyproject.toml",
+            f"AGENTS.md: version '{claim.value}' matches pyproject.toml",
         )
     return VerifyResult(
         False,
-        "claude_md",
+        "agents_md",
         claim,
-        f"CLAUDE.md claims version {claim.value} but pyproject.toml says {actual}",
+        f"AGENTS.md claims version {claim.value} but pyproject.toml says {actual}",
     )
 
 
-def _verify_coverage(claim: ClaudeClaim, ratchet_path: Path) -> VerifyResult:
+def _verify_coverage(claim: InstructionClaim, ratchet_path: Path) -> VerifyResult:
     floor = _read_ratchet_floor(ratchet_path)
     if floor is None:
         return VerifyResult(
             False,
-            "claude_md",
+            "agents_md",
             claim,
-            f"CLAUDE.md claims {claim.value}% coverage but {ratchet_path.name} "
+            f"AGENTS.md claims {claim.value}% coverage but {ratchet_path.name} "
             f"{_ratchet_defect_message(ratchet_path)}",
         )
     claim_value = float(claim.value)
     if claim_value < floor:
         return VerifyResult(
             False,
-            "claude_md",
+            "agents_md",
             claim,
-            f"CLAUDE.md claims {claim.value}% coverage but ratchet baseline is {floor}%",
+            f"AGENTS.md claims {claim.value}% coverage but ratchet baseline is {floor}%",
         )
     # Tolerance check: the claim must also be within COVERAGE_TOLERANCE_PP of
     # the measured coverage recorded in `coverage.json` (the path that the
     # ratchet's `coverage_data_path` points to). This catches overclaims —
-    # bragging in CLAUDE.md about coverage you don't actually have — that
+    # bragging in AGENTS.md about coverage you don't actually have — that
     # the floor check alone misses (because any claim >= floor passes).
     measured = _read_measured_coverage(ratchet_path)
     if measured is None:
         return VerifyResult(
             True,
-            "claude_md",
+            "agents_md",
             claim,
-            f"CLAUDE.md: coverage '{claim.value}%' meets ratchet baseline {floor}% "
+            f"AGENTS.md: coverage '{claim.value}%' meets ratchet baseline {floor}% "
             f"(measured coverage unavailable; tolerance check skipped)",
         )
     drift = abs(claim_value - measured)
     if drift >= COVERAGE_TOLERANCE_PP:
         return VerifyResult(
             False,
-            "claude_md",
+            "agents_md",
             claim,
-            f"CLAUDE.md claims {claim.value}% coverage but measured is "
+            f"AGENTS.md claims {claim.value}% coverage but measured is "
             f"{measured:.2f}% (drift {drift:.2f}pp exceeds "
             f"{COVERAGE_TOLERANCE_PP}pp tolerance)",
         )
     return VerifyResult(
         True,
-        "claude_md",
+        "agents_md",
         claim,
-        f"CLAUDE.md: coverage '{claim.value}%' matches measured "
+        f"AGENTS.md: coverage '{claim.value}%' matches measured "
         f"{measured:.2f}% (drift {drift:.2f}pp within "
         f"{COVERAGE_TOLERANCE_PP}pp; floor {floor}%)",
     )
@@ -744,41 +750,41 @@ def _read_measured_coverage(ratchet_path: Path) -> float | None:
         return None
 
 
-def _verify_test_count(claim: ClaudeClaim, test_root: Path) -> VerifyResult:
+def _verify_test_count(claim: InstructionClaim, test_root: Path) -> VerifyResult:
     actual = _count_tests(test_root)
     if actual is None:
         return VerifyResult(
             False,
-            "claude_md",
+            "agents_md",
             claim,
-            f"CLAUDE.md claims {claim.value} tests but pytest --collect-only could not be parsed",
+            f"AGENTS.md claims {claim.value} tests but pytest --collect-only could not be parsed",
         )
     if int(claim.value) == actual:
         return VerifyResult(
             True,
-            "claude_md",
+            "agents_md",
             claim,
-            f"CLAUDE.md: test count '{claim.value}' matches pytest",
+            f"AGENTS.md: test count '{claim.value}' matches pytest",
         )
     return VerifyResult(
         False,
-        "claude_md",
+        "agents_md",
         claim,
-        f"CLAUDE.md claims {claim.value} tests but pytest reports {actual}",
+        f"AGENTS.md claims {claim.value} tests but pytest reports {actual}",
     )
 
 
-def _verify_path(claim: ClaudeClaim, project_root: Path) -> VerifyResult:
+def _verify_path(claim: InstructionClaim, project_root: Path) -> VerifyResult:
     target = project_root / claim.value
     if target.exists():
         return VerifyResult(
-            True, "claude_md", claim, f"CLAUDE.md: path '{claim.value}' exists"
+            True, "agents_md", claim, f"AGENTS.md: path '{claim.value}' exists"
         )
     return VerifyResult(
         False,
-        "claude_md",
+        "agents_md",
         claim,
-        f"CLAUDE.md references '{claim.value}' but no such file",
+        f"AGENTS.md references '{claim.value}' but no such file",
     )
 
 
@@ -786,7 +792,7 @@ def check_release_audit(
     *,
     project_root: Path,
     changelog_path: Path,
-    claude_md_path: Path,
+    agents_md_path: Path,
     pyproject_path: Path,
     ratchet_path: Path | None,
     source_root: Path,
@@ -804,7 +810,7 @@ def check_release_audit(
 
     try:
         changelog_text = changelog_path.read_text()
-        claude_text = claude_md_path.read_text()
+        agents_text = agents_md_path.read_text()
     except FileNotFoundError as e:
         report.results.append(
             VerifyResult(
@@ -821,12 +827,12 @@ def check_release_audit(
         else:
             report.results.append(_verify_removed(claim, source_root, project_root))
 
-    # Verify CLAUDE.md claims. Coverage is only checked when a real ratchet
+    # Verify AGENTS.md claims. Coverage is only checked when a real ratchet
     # file exists — passing ``None`` or a missing path skips the check
     # instead of producing a hard FAIL for repos that don't use ratchet.
     has_ratchet = ratchet_path is not None and ratchet_path.exists()
 
-    for claim in _parse_claude_md(claude_text):
+    for claim in _parse_agents_md(agents_text):
         if claim.kind == "version":
             report.results.append(_verify_version(claim, pyproject_path))
         elif claim.kind == "coverage":
@@ -836,9 +842,9 @@ def check_release_audit(
                 report.results.append(
                     VerifyResult(
                         True,
-                        "claude_md",
+                        "agents_md",
                         claim,
-                        f"CLAUDE.md: coverage '{claim.value}%' skipped (no ratchet file)",
+                        f"AGENTS.md: coverage '{claim.value}%' skipped (no ratchet file)",
                     ),
                 )
         elif claim.kind == "test_count":
@@ -856,7 +862,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Release audit check")
     parser.add_argument("--project-root", type=Path, required=True)
     parser.add_argument("--changelog", type=Path, required=True)
-    parser.add_argument("--claude-md", type=Path, required=True)
+    parser.add_argument("--agents-md", type=Path, required=True)
     parser.add_argument("--pyproject", type=Path, required=True)
     parser.add_argument("--ratchet", type=Path, default=None)
     parser.add_argument("--source-root", type=Path, required=True)
@@ -865,7 +871,7 @@ if __name__ == "__main__":
     report = check_release_audit(
         project_root=args.project_root,
         changelog_path=args.changelog,
-        claude_md_path=args.claude_md,
+        agents_md_path=args.agents_md,
         pyproject_path=args.pyproject,
         ratchet_path=args.ratchet,
         source_root=args.source_root,

@@ -887,8 +887,8 @@ class PublishManagerImpl:
         """Run release-audit check before any publish/bump operation.
 
         Verifies that CHANGELOG.md "Added"/"Removed" claims match the
-        source tree, CLAUDE.md version/coverage/test-count claims match
-        pyproject.toml + .coverage-ratchet.json + pytest, and CLAUDE.md
+        source tree, AGENTS.md version/coverage/test-count claims match
+        pyproject.toml + .coverage-ratchet.json + pytest, and AGENTS.md
         package-path claims exist on disk. Returns False if the audit
         fails so the caller can abort the publish/bump cleanly.
         """
@@ -905,7 +905,7 @@ class PublishManagerImpl:
         report = check_release_audit(
             project_root=project_root,
             changelog_path=project_root / "CHANGELOG.md",
-            claude_md_path=project_root / "CLAUDE.md",
+            agents_md_path=project_root / "AGENTS.md",
             pyproject_path=project_root / "pyproject.toml",
             ratchet_path=ratchet_path if ratchet_path.exists() else None,
             source_root=source_root,

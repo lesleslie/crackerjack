@@ -36,7 +36,7 @@ class DocCleanupAnalyzer:
                 r"AI_FIX_EXPECTED_BEHAVIOR\.md$",
             ],
             "destination": "docs/",
-            "reason": "User-facing documentation referenced by CLAUDE.md",
+            "reason": "User-facing documentation referenced by AGENTS.md",
         },
         "implementation_plans": {
             "patterns": [

@@ -145,7 +145,7 @@ class DocumentationCategorizer:
                 r"^CLAUDE_.*\.md$",
             ],
             "destination": "docs/",
-            "reason": "User-facing documentation referenced by CLAUDE.md",
+            "reason": "User-facing documentation referenced by AGENTS.md",
         },
         "implementation_plans": {
             "patterns": [

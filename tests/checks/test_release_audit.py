@@ -1,6 +1,6 @@
 """Tests for ``crackerjack.checks.release_audit``.
 
-The module-level audit function parses CHANGELOG.md + CLAUDE.md and
+The module-level audit function parses CHANGELOG.md + AGENTS.md and
 verifies each claim against project state. Tests build project trees
 in ``tmp_path`` rather than depending on a sibling repo's fixtures.
 
@@ -23,16 +23,16 @@ import pytest
 from crackerjack.checks.release_audit import (
     ChangelogClaim,
     ClaimType,
-    ClaudeClaim,
+    InstructionClaim,
     ReleaseAuditReport,
     VerifyResult,
     _count_tests,
     _is_ratchet_stale,
+    _parse_agents_md,
     _parse_changelog,
-    _parse_claude_md,
+    _ratchet_defect_message,
     _read_pyproject_version,
     _read_ratchet_floor,
-    _ratchet_defect_message,
     _symbol_in_source,
     _verify_added,
     _verify_coverage,
@@ -60,8 +60,8 @@ def test_changelog_claim_defaults() -> None:
     assert c.symbol == "mymod.Foo"
 
 
-def test_claude_claim_required_fields() -> None:
-    c = ClaudeClaim(kind="version", value="1.2.3")
+def test_instruction_claim_required_fields() -> None:
+    c = InstructionClaim(kind="version", value="1.2.3")
     assert c.context == ""
 
 
@@ -254,63 +254,67 @@ def test_parse_changelog_invalid_python_identifier_rejected() -> None:
 
 
 # ---------------------------------------------------------------------------
-# _parse_claude_md
+# _parse_agents_md
 # ---------------------------------------------------------------------------
 
 
-def test_parse_claude_md_version() -> None:
+def test_parse_agents_md_version() -> None:
     text = "## Header\nCurrent Status: v1.2.3\n"
-    out = _parse_claude_md(text)
+    out = _parse_agents_md(text)
     assert any(c.kind == "version" and c.value == "1.2.3" for c in out)
 
 
-def test_parse_claude_md_version_no_v_prefix() -> None:
+def test_parse_agents_md_version_no_v_prefix() -> None:
     text = "Current Status: 1.2.3\n"
-    out = _parse_claude_md(text)
+    out = _parse_agents_md(text)
     assert any(c.kind == "version" and c.value == "1.2.3" for c in out)
 
 
-def test_parse_claude_md_coverage() -> None:
+def test_parse_agents_md_coverage() -> None:
     text = "92% line coverage\n"
-    out = _parse_claude_md(text)
+    out = _parse_agents_md(text)
     assert any(c.kind == "coverage" and c.value == "92" for c in out)
 
 
-def test_parse_claude_md_coverage_no_line_word() -> None:
+def test_parse_agents_md_coverage_no_line_word() -> None:
     text = "92% coverage\n"
-    out = _parse_claude_md(text)
+    out = _parse_agents_md(text)
     assert any(c.kind == "coverage" and c.value == "92" for c in out)
 
 
-def test_parse_claude_md_test_count() -> None:
+def test_parse_agents_md_test_count() -> None:
     text = "100 tests total\n"
-    out = _parse_claude_md(text)
+    out = _parse_agents_md(text)
     assert any(c.kind == "test_count" and c.value == "100" for c in out)
 
 
-def test_parse_claude_md_test_count_singular() -> None:
+def test_parse_agents_md_test_count_singular() -> None:
     text = "1 test total\n"
-    out = _parse_claude_md(text)
+    out = _parse_agents_md(text)
     assert any(c.kind == "test_count" and c.value == "1" for c in out)
 
 
-def test_parse_claude_md_test_count_rejects_prose_mention() -> None:
+def test_parse_agents_md_test_count_rejects_prose_mention() -> None:
     """'20 tests in module X' is incidental prose — not 'total'."""
     text = "20 tests in module X\n"
-    out = _parse_claude_md(text)
+    out = _parse_agents_md(text)
     assert not any(c.kind == "test_count" for c in out)
 
 
-def test_parse_claude_md_package_path() -> None:
+def test_parse_agents_md_package_path() -> None:
     text = "## Package Structure\n- `crackerjack/foo.py`\n"
-    out = _parse_claude_md(text)
-    assert any(c.kind == "package_path" and c.value == "crackerjack/foo.py" for c in out)
+    out = _parse_agents_md(text)
+    assert any(
+        c.kind == "package_path" and c.value == "crackerjack/foo.py" for c in out
+    )
 
 
-def test_parse_claude_md_package_path_unquoted() -> None:
+def test_parse_agents_md_package_path_unquoted() -> None:
     text = "- crackerjack/foo.py\n"
-    out = _parse_claude_md(text)
-    assert any(c.kind == "package_path" and c.value == "crackerjack/foo.py" for c in out)
+    out = _parse_agents_md(text)
+    assert any(
+        c.kind == "package_path" and c.value == "crackerjack/foo.py" for c in out
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -368,7 +372,8 @@ def test_symbol_in_source_recurses_subdirs(tmp_path: Path) -> None:
 
 
 def test_symbol_in_source_handles_oserror_on_read(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """OSError on read_text is swallowed (continue), then matching files still get found."""
     (tmp_path / "good.py").write_text("class Foo:\n    pass\n")
@@ -395,7 +400,8 @@ def test_symbol_in_source_single_name(tmp_path: Path) -> None:
 
 
 def test_symbol_in_source_unreadable_dir_skipped(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """If every file in the tree raises OSError on read, no symbol is found."""
     (tmp_path / "a.py").write_text("class A:\n    pass\n")
@@ -536,9 +542,7 @@ def _write_fresh_ratchet_with_measured(
     import datetime
 
     coverage_json = path.parent / "coverage.json"
-    coverage_json.write_text(
-        json.dumps({"totals": {"percent_covered": measured_pct}})
-    )
+    coverage_json.write_text(json.dumps({"totals": {"percent_covered": measured_pct}}))
 
     path.write_text(
         json.dumps(
@@ -703,21 +707,21 @@ def test_ratchet_defect_message_stale_names_a_remedy_that_works(
 
 def test_verify_version_matches(tmp_path: Path) -> None:
     (tmp_path / "pyproject.toml").write_text('version = "1.2.3"\n')
-    claim = ClaudeClaim(kind="version", value="1.2.3")
+    claim = InstructionClaim(kind="version", value="1.2.3")
     r = _verify_version(claim, tmp_path / "pyproject.toml")
     assert r.passed is True
 
 
 def test_verify_version_mismatch(tmp_path: Path) -> None:
     (tmp_path / "pyproject.toml").write_text('version = "9.9.9"\n')
-    claim = ClaudeClaim(kind="version", value="1.2.3")
+    claim = InstructionClaim(kind="version", value="1.2.3")
     r = _verify_version(claim, tmp_path / "pyproject.toml")
     assert r.passed is False
     assert "9.9.9" in r.message
 
 
 def test_verify_version_unreadable(tmp_path: Path) -> None:
-    claim = ClaudeClaim(kind="version", value="1.2.3")
+    claim = InstructionClaim(kind="version", value="1.2.3")
     r = _verify_version(claim, tmp_path / "missing.toml")
     assert r.passed is False
     assert "could not be read" in r.message
@@ -730,28 +734,28 @@ def test_verify_version_unreadable(tmp_path: Path) -> None:
 
 def test_verify_coverage_meets_baseline(tmp_path: Path) -> None:
     _write_fresh_ratchet(tmp_path / "ratchet.json", 89.0)
-    claim = ClaudeClaim(kind="coverage", value="92")
+    claim = InstructionClaim(kind="coverage", value="92")
     r = _verify_coverage(claim, tmp_path / "ratchet.json")
     assert r.passed is True
 
 
 def test_verify_coverage_equals_baseline(tmp_path: Path) -> None:
     _write_fresh_ratchet(tmp_path / "ratchet.json", 92.0)
-    claim = ClaudeClaim(kind="coverage", value="92")
+    claim = InstructionClaim(kind="coverage", value="92")
     r = _verify_coverage(claim, tmp_path / "ratchet.json")
     assert r.passed is True
 
 
 def test_verify_coverage_below_baseline(tmp_path: Path) -> None:
     _write_fresh_ratchet(tmp_path / "ratchet.json", 95.0)
-    claim = ClaudeClaim(kind="coverage", value="80")
+    claim = InstructionClaim(kind="coverage", value="80")
     r = _verify_coverage(claim, tmp_path / "ratchet.json")
     assert r.passed is False
     assert "below" in r.message or "ratchet baseline" in r.message
 
 
 def test_verify_coverage_unreadable(tmp_path: Path) -> None:
-    claim = ClaudeClaim(kind="coverage", value="92")
+    claim = InstructionClaim(kind="coverage", value="92")
     r = _verify_coverage(claim, tmp_path / "missing.json")
     assert r.passed is False
     assert "could not be read" in r.message
@@ -766,7 +770,7 @@ def test_verify_coverage_within_tolerance(tmp_path: Path) -> None:
     _write_fresh_ratchet_with_measured(
         tmp_path / "ratchet.json", current_minimum=80.0, measured_pct=95.6
     )
-    claim = ClaudeClaim(kind="coverage", value="96", context="test")
+    claim = InstructionClaim(kind="coverage", value="96", context="test")
     r = _verify_coverage(claim, tmp_path / "ratchet.json")
     assert r.passed is True
     assert "tolerance check" not in r.message or "matches measured" in r.message
@@ -783,7 +787,7 @@ def test_verify_coverage_claim_exceeds_tolerance(tmp_path: Path) -> None:
     _write_fresh_ratchet_with_measured(
         tmp_path / "ratchet.json", current_minimum=80.0, measured_pct=95.6
     )
-    claim = ClaudeClaim(kind="coverage", value="99", context="test")
+    claim = InstructionClaim(kind="coverage", value="99", context="test")
     r = _verify_coverage(claim, tmp_path / "ratchet.json")
     assert r.passed is False
     assert "tolerance" in r.message
@@ -801,7 +805,7 @@ def test_verify_coverage_no_coverage_data_falls_back_to_floor(
     still pass via the floor-only check.
     """
     _write_fresh_ratchet(tmp_path / "ratchet.json", current_minimum=89.0)
-    claim = ClaudeClaim(kind="coverage", value="92")
+    claim = InstructionClaim(kind="coverage", value="92")
     r = _verify_coverage(claim, tmp_path / "ratchet.json")
     assert r.passed is True
     assert "tolerance check skipped" in r.message
@@ -814,13 +818,13 @@ def test_verify_coverage_no_coverage_data_falls_back_to_floor(
 
 def test_verify_path_exists(tmp_path: Path) -> None:
     (tmp_path / "exists.py").touch()
-    claim = ClaudeClaim(kind="package_path", value="exists.py")
+    claim = InstructionClaim(kind="package_path", value="exists.py")
     r = _verify_path(claim, tmp_path)
     assert r.passed is True
 
 
 def test_verify_path_missing(tmp_path: Path) -> None:
-    claim = ClaudeClaim(kind="package_path", value="does_not_exist.py")
+    claim = InstructionClaim(kind="package_path", value="does_not_exist.py")
     r = _verify_path(claim, tmp_path)
     assert r.passed is False
     assert "no such file" in r.message
@@ -832,7 +836,8 @@ def test_verify_path_missing(tmp_path: Path) -> None:
 
 
 def test_count_tests_parses_n_tests_collected(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Parses 'N tests collected' from pytest --collect-only output."""
 
@@ -849,7 +854,8 @@ def test_count_tests_parses_n_tests_collected(
 
 
 def test_count_tests_parses_summary_line(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Falls back to '=' summary line at end of output."""
 
@@ -866,7 +872,8 @@ def test_count_tests_parses_summary_line(
 
 
 def test_count_tests_parses_n_tests_found(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """'N tests found' is also accepted."""
 
@@ -883,7 +890,8 @@ def test_count_tests_parses_n_tests_found(
 
 
 def test_count_tests_no_match_returns_none(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     class _FakeCompleted:
         stdout = "no number here\n"
@@ -898,7 +906,8 @@ def test_count_tests_no_match_returns_none(
 
 
 def test_count_tests_subprocess_error_returns_none(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def fake_run(*a: object, **kw: object) -> object:
         raise subprocess.SubprocessError("pytest crashed")
@@ -908,7 +917,8 @@ def test_count_tests_subprocess_error_returns_none(
 
 
 def test_count_tests_filenotfound_returns_none(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def fake_run(*a: object, **kw: object) -> object:
         raise FileNotFoundError("python not found")
@@ -923,50 +933,47 @@ def test_count_tests_filenotfound_returns_none(
 
 
 def test_verify_test_count_matches(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     class _FakeCompleted:
         stdout = "100 tests collected\n"
         stderr = ""
         returncode = 0
 
-    monkeypatch.setattr(
-        subprocess, "run", lambda *a, **kw: _FakeCompleted()
-    )
-    claim = ClaudeClaim(kind="test_count", value="100")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: _FakeCompleted())
+    claim = InstructionClaim(kind="test_count", value="100")
     r = _verify_test_count(claim, tmp_path)
     assert r.passed is True
 
 
 def test_verify_test_count_mismatch(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     class _FakeCompleted:
         stdout = "42 tests collected\n"
         stderr = ""
         returncode = 0
 
-    monkeypatch.setattr(
-        subprocess, "run", lambda *a, **kw: _FakeCompleted()
-    )
-    claim = ClaudeClaim(kind="test_count", value="100")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: _FakeCompleted())
+    claim = InstructionClaim(kind="test_count", value="100")
     r = _verify_test_count(claim, tmp_path)
     assert r.passed is False
     assert "42" in r.message
 
 
 def test_verify_test_count_unparseable(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     class _FakeCompleted:
         stdout = "no tests here\n"
         stderr = ""
         returncode = 0
 
-    monkeypatch.setattr(
-        subprocess, "run", lambda *a, **kw: _FakeCompleted()
-    )
-    claim = ClaudeClaim(kind="test_count", value="100")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: _FakeCompleted())
+    claim = InstructionClaim(kind="test_count", value="100")
     r = _verify_test_count(claim, tmp_path)
     assert r.passed is False
     assert "could not be parsed" in r.message
@@ -984,13 +991,15 @@ def _make_minimal_project(tmp_path: Path) -> dict[str, Path]:
     that ``project_root / "mymod.py"`` resolves correctly for the
     ``package_path`` claim verification.
     """
-    (tmp_path / "mymod.py").write_text("class MyClass:\n    def new_method(self):\n        pass\n")
+    (tmp_path / "mymod.py").write_text(
+        "class MyClass:\n    def new_method(self):\n        pass\n"
+    )
     src = tmp_path
 
     (tmp_path / "CHANGELOG.md").write_text(
         "## v1.0.0\n### Added\n- `mymod.MyClass.new_method`\n"
     )
-    (tmp_path / "CLAUDE.md").write_text(
+    (tmp_path / "AGENTS.md").write_text(
         "## Header\n"
         "Current Status: v1.0.0\n"
         "95% line coverage\n"
@@ -1003,7 +1012,7 @@ def _make_minimal_project(tmp_path: Path) -> dict[str, Path]:
     return {
         "project_root": tmp_path,
         "changelog": tmp_path / "CHANGELOG.md",
-        "claude_md": tmp_path / "CLAUDE.md",
+        "agents_md": tmp_path / "AGENTS.md",
         "pyproject": tmp_path / "pyproject.toml",
         "ratchet": ratchet,
         "source_root": src,
@@ -1012,7 +1021,8 @@ def _make_minimal_project(tmp_path: Path) -> dict[str, Path]:
 
 
 def test_check_release_audit_all_pass(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A valid project → all claims pass → report.passed is True."""
 
@@ -1021,15 +1031,13 @@ def test_check_release_audit_all_pass(
         stderr = ""
         returncode = 0
 
-    monkeypatch.setattr(
-        subprocess, "run", lambda *a, **kw: _FakeCompleted()
-    )
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: _FakeCompleted())
 
     paths = _make_minimal_project(tmp_path)
     report = check_release_audit(
         project_root=paths["project_root"],
         changelog_path=paths["changelog"],
-        claude_md_path=paths["claude_md"],
+        agents_md_path=paths["agents_md"],
         pyproject_path=paths["pyproject"],
         ratchet_path=paths["ratchet"],
         source_root=paths["source_root"],
@@ -1046,7 +1054,7 @@ def test_check_release_audit_missing_changelog(tmp_path: Path) -> None:
     report = check_release_audit(
         project_root=paths["project_root"],
         changelog_path=paths["changelog"],
-        claude_md_path=paths["claude_md"],
+        agents_md_path=paths["agents_md"],
         pyproject_path=paths["pyproject"],
         ratchet_path=paths["ratchet"],
         source_root=paths["source_root"],
@@ -1056,13 +1064,13 @@ def test_check_release_audit_missing_changelog(tmp_path: Path) -> None:
     assert any("not found" in r.message for r in report.results)
 
 
-def test_check_release_audit_missing_claude_md(tmp_path: Path) -> None:
+def test_check_release_audit_missing_agents_md(tmp_path: Path) -> None:
     paths = _make_minimal_project(tmp_path)
-    paths["claude_md"].unlink()
+    paths["agents_md"].unlink()
     report = check_release_audit(
         project_root=paths["project_root"],
         changelog_path=paths["changelog"],
-        claude_md_path=paths["claude_md"],
+        agents_md_path=paths["agents_md"],
         pyproject_path=paths["pyproject"],
         ratchet_path=paths["ratchet"],
         source_root=paths["source_root"],
@@ -1080,7 +1088,7 @@ def test_check_release_audit_added_symbol_missing(tmp_path: Path) -> None:
     report = check_release_audit(
         project_root=paths["project_root"],
         changelog_path=paths["changelog"],
-        claude_md_path=paths["claude_md"],
+        agents_md_path=paths["agents_md"],
         pyproject_path=paths["pyproject"],
         ratchet_path=paths["ratchet"],
         source_root=paths["source_root"],
@@ -1099,7 +1107,7 @@ def test_check_release_audit_removed_symbol_still_present(tmp_path: Path) -> Non
     report = check_release_audit(
         project_root=paths["project_root"],
         changelog_path=paths["changelog"],
-        claude_md_path=paths["claude_md"],
+        agents_md_path=paths["agents_md"],
         pyproject_path=paths["pyproject"],
         ratchet_path=paths["ratchet"],
         source_root=paths["source_root"],
@@ -1131,15 +1139,15 @@ def test_check_release_audit_historical_added_symbol_missing_does_not_fail(
     report = check_release_audit(
         project_root=paths["project_root"],
         changelog_path=paths["changelog"],
-        claude_md_path=paths["claude_md"],
+        agents_md_path=paths["agents_md"],
         pyproject_path=paths["pyproject"],
         ratchet_path=paths["ratchet"],
         source_root=paths["source_root"],
         test_root=paths["test_root"],
     )
-    assert not any(
-        "moved_to_another_repo" in r.message for r in report.results
-    ), [r.message for r in report.results]
+    assert not any("moved_to_another_repo" in r.message for r in report.results), [
+        r.message for r in report.results
+    ]
 
 
 def test_count_tests_does_not_collect_coverage(tmp_path: Path) -> None:
@@ -1174,13 +1182,13 @@ def test_count_tests_does_not_collect_coverage(tmp_path: Path) -> None:
 
 def test_check_release_audit_version_mismatch(tmp_path: Path) -> None:
     paths = _make_minimal_project(tmp_path)
-    paths["claude_md"].write_text(
+    paths["agents_md"].write_text(
         "Current Status: v9.9.9\n95% line coverage\n5 tests total\n## Package Structure\n- `mymod.py`\n"
     )
     report = check_release_audit(
         project_root=paths["project_root"],
         changelog_path=paths["changelog"],
-        claude_md_path=paths["claude_md"],
+        agents_md_path=paths["agents_md"],
         pyproject_path=paths["pyproject"],
         ratchet_path=paths["ratchet"],
         source_root=paths["source_root"],
@@ -1192,13 +1200,13 @@ def test_check_release_audit_version_mismatch(tmp_path: Path) -> None:
 
 def test_check_release_audit_coverage_below_baseline(tmp_path: Path) -> None:
     paths = _make_minimal_project(tmp_path)
-    paths["claude_md"].write_text(
+    paths["agents_md"].write_text(
         "Current Status: v1.0.0\n50% line coverage\n5 tests total\n## Package Structure\n- `mymod.py`\n"
     )
     report = check_release_audit(
         project_root=paths["project_root"],
         changelog_path=paths["changelog"],
-        claude_md_path=paths["claude_md"],
+        agents_md_path=paths["agents_md"],
         pyproject_path=paths["pyproject"],
         ratchet_path=paths["ratchet"],
         source_root=paths["source_root"],
@@ -1209,7 +1217,8 @@ def test_check_release_audit_coverage_below_baseline(tmp_path: Path) -> None:
 
 
 def test_check_release_audit_test_count_mismatch(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     paths = _make_minimal_project(tmp_path)
 
@@ -1223,7 +1232,7 @@ def test_check_release_audit_test_count_mismatch(
     report = check_release_audit(
         project_root=paths["project_root"],
         changelog_path=paths["changelog"],
-        claude_md_path=paths["claude_md"],
+        agents_md_path=paths["agents_md"],
         pyproject_path=paths["pyproject"],
         ratchet_path=paths["ratchet"],
         source_root=paths["source_root"],
@@ -1235,14 +1244,14 @@ def test_check_release_audit_test_count_mismatch(
 
 def test_check_release_audit_path_missing(tmp_path: Path) -> None:
     paths = _make_minimal_project(tmp_path)
-    paths["claude_md"].write_text(
+    paths["agents_md"].write_text(
         "Current Status: v1.0.0\n95% line coverage\n5 tests total\n"
         "## Package Structure\n- `does_not_exist.py`\n"
     )
     report = check_release_audit(
         project_root=paths["project_root"],
         changelog_path=paths["changelog"],
-        claude_md_path=paths["claude_md"],
+        agents_md_path=paths["agents_md"],
         pyproject_path=paths["pyproject"],
         ratchet_path=paths["ratchet"],
         source_root=paths["source_root"],
@@ -1259,7 +1268,7 @@ def test_check_release_audit_no_ratchet_skips_coverage_check(tmp_path: Path) -> 
     report = check_release_audit(
         project_root=paths["project_root"],
         changelog_path=paths["changelog"],
-        claude_md_path=paths["claude_md"],
+        agents_md_path=paths["agents_md"],
         pyproject_path=paths["pyproject"],
         ratchet_path=None,
         source_root=paths["source_root"],
@@ -1267,8 +1276,9 @@ def test_check_release_audit_no_ratchet_skips_coverage_check(tmp_path: Path) -> 
     )
     # Coverage claim should be skipped (pass with 'skipped' message).
     skipped = [
-        r for r in report.results
-        if r.source == "claude_md" and r.claim and r.claim.kind == "coverage"
+        r
+        for r in report.results
+        if r.source == "agents_md" and r.claim and r.claim.kind == "coverage"
     ]
     assert skipped
     assert all(r.passed for r in skipped)
@@ -1276,12 +1286,13 @@ def test_check_release_audit_no_ratchet_skips_coverage_check(tmp_path: Path) -> 
 
 
 def test_check_release_audit_empty_inputs_pass(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Empty CHANGELOG + CLAUDE.md → no claims → passes."""
+    """Empty CHANGELOG + AGENTS.md → no claims → passes."""
     paths = _make_minimal_project(tmp_path)
     paths["changelog"].write_text("")
-    paths["claude_md"].write_text("")
+    paths["agents_md"].write_text("")
 
     class _FakeCompleted:
         stdout = "0 tests collected\n"
@@ -1293,7 +1304,7 @@ def test_check_release_audit_empty_inputs_pass(
     report = check_release_audit(
         project_root=paths["project_root"],
         changelog_path=paths["changelog"],
-        claude_md_path=paths["claude_md"],
+        agents_md_path=paths["agents_md"],
         pyproject_path=paths["pyproject"],
         ratchet_path=paths["ratchet"],
         source_root=paths["source_root"],
@@ -1303,7 +1314,8 @@ def test_check_release_audit_empty_inputs_pass(
 
 
 def test_check_release_audit_malformed_changelog_no_crash(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """CHANGELOG without '### Added'/'### Removed' headers → no claims."""
     paths = _make_minimal_project(tmp_path)
@@ -1319,7 +1331,7 @@ def test_check_release_audit_malformed_changelog_no_crash(
     report = check_release_audit(
         project_root=paths["project_root"],
         changelog_path=paths["changelog"],
-        claude_md_path=paths["claude_md"],
+        agents_md_path=paths["agents_md"],
         pyproject_path=paths["pyproject"],
         ratchet_path=paths["ratchet"],
         source_root=paths["source_root"],
@@ -1333,7 +1345,9 @@ def test_check_release_audit_malformed_changelog_no_crash(
 # ---------------------------------------------------------------------------
 
 
-def test_main_block_pass_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_main_block_pass_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Running the module as a script with a valid project exits 0.
 
     ``--test-root`` points at an isolated dir containing one trivial test
@@ -1346,31 +1360,41 @@ def test_main_block_pass_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     isolated_tests = tmp_path / "isolated_tests"
     isolated_tests.mkdir()
     (isolated_tests / "conftest.py").write_text("")
-    (isolated_tests / "test_one.py").write_text(
-        "def test_x():\n    pass\n"
-    )
+    (isolated_tests / "test_one.py").write_text("def test_x():\n    pass\n")
 
     import sys as _sys
+
     rc = subprocess.call(
         [
-            _sys.executable, "-m", "crackerjack.checks.release_audit",
-            "--project-root", str(paths["project_root"]),
-            "--changelog", str(paths["changelog"]),
-            "--claude-md", str(paths["claude_md"]),
-            "--pyproject", str(paths["pyproject"]),
-            "--ratchet", str(paths["ratchet"]),
-            "--source-root", str(paths["source_root"]),
-            "--test-root", str(isolated_tests),
+            _sys.executable,
+            "-m",
+            "crackerjack.checks.release_audit",
+            "--project-root",
+            str(paths["project_root"]),
+            "--changelog",
+            str(paths["changelog"]),
+            "--agents-md",
+            str(paths["agents_md"]),
+            "--pyproject",
+            str(paths["pyproject"]),
+            "--ratchet",
+            str(paths["ratchet"]),
+            "--source-root",
+            str(paths["source_root"]),
+            "--test-root",
+            str(isolated_tests),
         ],
         cwd=str(tmp_path),
     )
     assert rc == 0
 
 
-def test_main_block_fail_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_main_block_fail_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Running the module as a script with a broken project exits 1."""
     paths = _make_minimal_project(tmp_path)
-    paths["claude_md"].write_text(
+    paths["agents_md"].write_text(
         "Current Status: v9.9.9\n95% line coverage\n5 tests total\n"
         "## Package Structure\n- `does_not_exist.py`\n"
     )
@@ -1378,21 +1402,29 @@ def test_main_block_fail_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     isolated_tests = tmp_path / "isolated_tests"
     isolated_tests.mkdir()
     (isolated_tests / "conftest.py").write_text("")
-    (isolated_tests / "test_one.py").write_text(
-        "def test_x():\n    pass\n"
-    )
+    (isolated_tests / "test_one.py").write_text("def test_x():\n    pass\n")
 
     import sys as _sys
+
     rc = subprocess.call(
         [
-            _sys.executable, "-m", "crackerjack.checks.release_audit",
-            "--project-root", str(paths["project_root"]),
-            "--changelog", str(paths["changelog"]),
-            "--claude-md", str(paths["claude_md"]),
-            "--pyproject", str(paths["pyproject"]),
-            "--ratchet", str(paths["ratchet"]),
-            "--source-root", str(paths["source_root"]),
-            "--test-root", str(isolated_tests),
+            _sys.executable,
+            "-m",
+            "crackerjack.checks.release_audit",
+            "--project-root",
+            str(paths["project_root"]),
+            "--changelog",
+            str(paths["changelog"]),
+            "--agents-md",
+            str(paths["agents_md"]),
+            "--pyproject",
+            str(paths["pyproject"]),
+            "--ratchet",
+            str(paths["ratchet"]),
+            "--source-root",
+            str(paths["source_root"]),
+            "--test-root",
+            str(isolated_tests),
         ],
         cwd=str(tmp_path),
     )
@@ -1421,7 +1453,7 @@ def test_verify_coverage_stale_ratchet_says_stale(tmp_path: Path) -> None:
             }
         )
     )
-    claim = ClaudeClaim(kind="coverage", value="92")
+    claim = InstructionClaim(kind="coverage", value="92")
     r = _verify_coverage(claim, p)
     assert r.passed is False
     assert "stale" in r.message
@@ -1430,7 +1462,7 @@ def test_verify_coverage_stale_ratchet_says_stale(tmp_path: Path) -> None:
 
 def test_verify_coverage_missing_ratchet_says_not_found(tmp_path: Path) -> None:
     """A missing ratchet still reports that it could not be read."""
-    claim = ClaudeClaim(kind="coverage", value="92")
+    claim = InstructionClaim(kind="coverage", value="92")
     r = _verify_coverage(claim, tmp_path / "missing.json")
     assert r.passed is False
     assert "could not be read" in r.message
@@ -1440,7 +1472,7 @@ def test_verify_coverage_malformed_ratchet_says_malformed(tmp_path: Path) -> Non
     """A ratchet that is not JSON reports as malformed, not as missing."""
     p = tmp_path / "ratchet.json"
     p.write_text("{not json")
-    claim = ClaudeClaim(kind="coverage", value="92")
+    claim = InstructionClaim(kind="coverage", value="92")
     r = _verify_coverage(claim, p)
     assert r.passed is False
     assert "malformed" in r.message

@@ -7,7 +7,7 @@ health surface (``crackerjack.cli.handlers.health``) — not stub returns.
 
 This file deliberately avoids ``logging.Logger.exception(component=...)`` —
 ``ty`` strict type checker rejects the kwarg. We use ``extra={"component":
-self.component_name}`` per project CLAUDE.md guidance.
+self.component_name}`` per project AGENTS.md guidance.
 """
 
 from __future__ import annotations

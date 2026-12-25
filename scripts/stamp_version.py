@@ -63,7 +63,7 @@ _VERSION_KEY = re.compile(r"""^\s*version\s*=\s*["']([^"']+)["']""", re.MULTILIN
 
 SURFACES: tuple[tuple[str, str], ...] = (
     (
-        "CLAUDE.md",
+        "AGENTS.md",
         r"(\*\*Current Status:\s*v?)(?P<version>\d+\.\d+\.\d+)",
     ),
 )

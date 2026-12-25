@@ -57,7 +57,9 @@ dependencies = [
     #
     # 0.38.0 is the floor that carries ``mcp_common.skills_signer``:
     # ``crackerjack.skills_signer`` is a thin re-export of it.
-    "mcp-common>=0.38.0",
+    # 0.39.0 is the floor that carries ``mcp_common.instruction_drift``:
+    # the shared instruction-drift audit lives there rather than here.
+    "mcp-common>=0.39.0",
     "mdformat>=1.0.0",
     # mdformat 1.0.0 core has NO frontmatter support: given a document
     # whose first line is `---` it rewrites the YAML frontmatter fence
@@ -750,7 +752,7 @@ required-environments = [
 #
 # Far-future timestamps disable the cooldown for that package only.
 [tool.uv.exclude-newer-package]
-# Bodai ecosystem — see also CLAUDE.md "Memory Routing" / ecosystem map.
+# Bodai ecosystem — see also AGENTS.md "Memory Routing" / ecosystem map.
 mcp-common = "2099-12-31T23:59:59Z"
 oneiric = "2099-12-31T23:59:59Z"
 session-buddy = "2099-12-31T23:59:59Z"
