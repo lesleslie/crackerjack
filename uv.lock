@@ -908,7 +908,7 @@ requires-dist = [
     { name = "libcst", specifier = ">=1.9.0" },
     { name = "linkcheckmd", specifier = ">=1.4.0" },
     { name = "markdown-it-py", specifier = ">=4.0.0" },
-    { name = "mcp-common", specifier = ">=0.36.0" },
+    { name = "mcp-common", specifier = ">=0.38.0" },
     { name = "mdformat", specifier = ">=1.0.0" },
     { name = "mdformat-frontmatter", specifier = ">=2.2.0" },
     { name = "mdformat-ruff", specifier = ">=0.1.3" },
@@ -2370,7 +2370,7 @@ wheels = [
 
 [[package]]
 name = "mcp-common"
-version = "0.37.3"
+version = "0.38.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cryptography" },
@@ -2390,9 +2390,9 @@ dependencies = [
     { name = "typer" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8f/4c/c024ac4124ea61aa05671331c27ae1799ea3a84a52e168e1aec43b93b4b3/mcp_common-0.37.3.tar.gz", hash = "sha256:85d677ecda2566c072c6ba570ad3da431c65317ef4148c9bcc1d8e35e78a7815", size = 1055510, upload-time = "2026-12-07T14:18:10.922Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4b/af/4a5aad1e9c3566d2df1850efca6a2019798e0a082e8230a158b4ea079b7e/mcp_common-0.38.0.tar.gz", hash = "sha256:4ea4cca209f72770941e56d1675313c9bac6f765482bacb801f12e06326b08d9", size = 846155, upload-time = "2026-12-25T10:22:43.273Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/28/93/d2cc2ed0482a1e865bbf3e39a9be8c8919a36f4eb6f2882b475c489641ed/mcp_common-0.37.3-py3-none-any.whl", hash = "sha256:3f470c57ca34d87f0e3fd45dbe3cfee4056782ae3ce9deab14f9b3f8ef5a273d", size = 461954, upload-time = "2026-12-07T14:18:09.6Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/9f/ff88155cc9717bafce92f28e1736e70f64f8b9c24a5a0136add39c76554a/mcp_common-0.38.0-py3-none-any.whl", hash = "sha256:eba07160caf74f62a2505253ebdf9ffb47f400ee90e8839b2fdf2ac26e9eab94", size = 476203, upload-time = "2026-12-25T10:22:41.706Z" },
 ]
 
 [[package]]

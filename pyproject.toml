@@ -54,7 +54,10 @@ dependencies = [
     # server is built, so a component inherits one it does not own -- the
     # ownership distinction is what keeps it from closing an exporter
     # that belongs to someone else.
-    "mcp-common>=0.36.0",
+    #
+    # 0.38.0 is the floor that carries ``mcp_common.skills_signer``:
+    # ``crackerjack.skills_signer`` is a thin re-export of it.
+    "mcp-common>=0.38.0",
     "mdformat>=1.0.0",
     # mdformat 1.0.0 core has NO frontmatter support: given a document
     # whose first line is `---` it rewrites the YAML frontmatter fence
