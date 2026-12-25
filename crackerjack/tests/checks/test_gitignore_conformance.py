@@ -181,6 +181,35 @@ def test_sync_is_idempotent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert body_after_first.count(MARKER_END) == 1
 
 
+def test_sync_preserves_rules_after_the_shared_block(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Repo-local rules below the block must stay below it after sync.
+
+    Last matching pattern wins in gitignore, so a repo-local negation
+    (e.g. ``!crackerjack/data/``) only overrides a shared rule such as
+    ``data/`` while it remains below the block. Hoisting it above the
+    block silently reinstates the shared rule.
+    """
+    repo = tmp_path / "trailing_rule"
+    repo.mkdir()
+    (repo / ".gitignore").write_text(
+        "my_prefix_dir/\n"
+        + TEMPLATE_PATH.read_text()
+        + "\n# repo-local negation\n!crackerjack/data/\n!crackerjack/data/**\n"
+    )
+    monkeypatch.setattr(
+        "crackerjack.checks.gitignore_conformance.load_fleet_repo_paths",
+        lambda: frozenset({repo.resolve()}),
+    )
+    load_fleet_repo_paths.cache_clear()
+    sync_repo_gitignore(repo, backup=False)
+    body = (repo / ".gitignore").read_text()
+    assert body.index("\ndata/\n") < body.index("\n!crackerjack/data/")
+    assert body.index(MARKER_END) < body.index("\n!crackerjack/data/")
+    assert body.index("my_prefix_dir/") < body.index(MARKER_BEGIN)
+
+
 def test_is_bodai_fleet_member_recognises_registry(tmp_path: Path) -> None:
     """Sanity check: a path outside the registry is not a fleet member."""
     outside = tmp_path / "totally_unrelated"

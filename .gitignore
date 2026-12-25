@@ -364,12 +364,6 @@ docs/decisions/.archive/test-artifacts/
 docs/decisions/.archive/test-artifacts/**
 
 
-# The package ships a tracked `crackerjack/data/` subpackage, but the shared
-# `data/` rule above excludes it from every build (hatchling honours
-# .gitignore when selecting wheel files). This negation is repo-local and
-# lives outside the shared block, so `crackerjack gitignore sync` keeps it.
-!crackerjack/data/
-
 # `zensical build` writes the rendered site to `site/` (zensical's default
 # site_dir), which is a build artifact and must never be tracked. Without
 # this rule a local build leaves ~17 MB of untracked output in `git status`.
@@ -569,3 +563,12 @@ test-results/
 #     !session_buddy/data/     # in session-buddy/.gitignore
 data/
 # <<< bodai-shared-gitignore <<<
+
+# The package ships a tracked `crackerjack/data/` subpackage, but the shared
+# `data/` rule above excludes it from every build (hatchling honours
+# .gitignore when selecting wheel files). This negation MUST sit below the
+# shared block: gitignore's last matching pattern wins, and
+# `crackerjack gitignore sync` splices the block in place so repo-local rules
+# below it are preserved.
+!crackerjack/data/
+!crackerjack/data/**

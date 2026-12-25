@@ -114,25 +114,6 @@ def _existing_canonical_patterns(text: str) -> list[str]:
     ]
 
 
-def _strip_marker_block(text: str) -> str:
-    """Remove the marker block from `text`, returning the rest."""
-    rng = _marker_block_range(text)
-    if rng is None:
-        return text
-    start, end = rng
-    lines = text.splitlines()
-    # Drop the block plus any trailing blank lines that immediately
-    # follow the END marker.
-    after = end + 1
-    while after < len(lines) and not lines[after].strip():
-        after += 1
-    kept = lines[:start] + lines[after:]
-    # Strip trailing blank lines so we can re-append cleanly.
-    while kept and not kept[-1].strip():
-        kept.pop()
-    return "\n".join(kept) + ("\n" if kept else "")
-
-
 def _utc_timestamp() -> str:
     return datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
 
@@ -173,6 +154,34 @@ def check_repo_gitignore(repo_path: Path) -> GitignoreConformanceResult:
     )
 
 
+def _splice_marker_block(text: str, canonical_block: str) -> str:
+    """Replace the marker block in place, or append it when absent.
+
+    Content before and after the block is preserved in order. Keeping
+    trailing content after the block matters: repo-local negations (e.g.
+    ``!crackerjack/data/``) must stay below the shared ``data/`` rule,
+    because the last matching gitignore pattern wins. Hoisting them above
+    the block silently reinstates the shared rule.
+    """
+    rng = _marker_block_range(text)
+    if rng is None:
+        cleaned = text.rstrip("\n")
+        if not cleaned:
+            return canonical_block
+        return f"{cleaned}\n\n{canonical_block}"
+
+    start, end = rng
+    lines = text.splitlines()
+    before = "\n".join(lines[:start]).rstrip("\n")
+    after = "\n".join(lines[end + 1 :]).lstrip("\n")
+    parts = [canonical_block.rstrip("\n")]
+    if before:
+        parts.insert(0, before)
+    if after:
+        parts.append(after)
+    return "\n\n".join(parts) + "\n"
+
+
 def sync_repo_gitignore(
     repo_path: Path,
     *,
@@ -182,8 +191,8 @@ def sync_repo_gitignore(
 
     Behavior:
     - Refuses to operate on non-Bodai repos (returns a passing result, no mutation).
-    - Reads existing `.gitignore`, removes any prior marker block, then
-      appends the current canonical block.
+    - Reads existing `.gitignore`, replaces any prior marker block in place
+      (or appends it when absent), keeping repo-local rules around it intact.
     - Writes a `.gitignore.bak.<UTC>` backup before overwriting if `backup=True`.
     - Returns a result whose `backup_path` indicates the backup location.
     """
@@ -214,17 +223,11 @@ def sync_repo_gitignore(
             redact_path(backup_path),
         )
 
-    cleaned = _strip_marker_block(existing_text)
     canonical_block = TEMPLATE_PATH.read_text()
     if not canonical_block.endswith("\n"):
         canonical_block += "\n"
 
-    if cleaned and not cleaned.endswith("\n\n"):
-        separator = "\n\n" if cleaned.rstrip() else ""
-    else:
-        separator = ""
-
-    new_text = cleaned + separator + canonical_block
+    new_text = _splice_marker_block(existing_text, canonical_block)
     gitignore.write_text(new_text)
 
     return check_repo_gitignore(resolved).__class__(
