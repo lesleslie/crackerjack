@@ -198,7 +198,7 @@ All tools return a structured error if PyCharm is not connected.
 | `crackerjack_remove_file_from_semantic_index(file_path: str, config_json: str = "") -> str` | Same config semantics. | Removes all chunks for a file from the index. |
 | `crackerjack_search_semantic(query: str, max_results: int = 10, min_similarity: float = 0.7, file_types: str = "", config_json: str = "") -> str` | `file_types` = comma-separated suffix list. | Cosine-similarity search; returns `{file_path, content, similarity_score, start_line, end_line, file_type, chunk_id}` records. |
 | `crackerjack_get_semantic_stats(config_json: str = "") -> str` | Returns `{total_files, total_chunks, index_size_mb, average_chunks_per_file, embedding_model, embedding_dimension, last_updated}`. | Read-only index introspection. |
-| `crackerjack_get_embeddings(texts: str, config_json: str = "") -> str` | `texts` = JSON array of strings. | Returns raw embedding vectors from the configured model (default `sentence-transformers/all-MiniLM-L6-v2`, dim 384). |
+| `crackerjack_get_embeddings(texts: str, config_json: str = "") -> str` | `texts` = JSON array of strings. | Returns raw embedding vectors from the configured model (default `text-embedding-3-large`, fleet dim 1024). |
 | `crackerjack_calculate_similarity_semantic(embedding1: str, embedding2: str, config_json: str = "") -> str` | Embeddings are JSON arrays of floats. | Returns `{similarity_score, embedding1_dimension, embedding2_dimension}`. |
 
 ______________________________________________________________________

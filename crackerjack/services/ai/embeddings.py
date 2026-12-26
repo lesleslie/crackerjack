@@ -3,85 +3,168 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
-import sys
-import warnings
-from io import StringIO
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import httpx2 as httpx
 import numpy as np
-
-_original_stderr = sys.stderr
-sys.stderr = StringIO()
-
-
-os.environ["TRANSFORMERS_VERBOSITY"] = "error"
-
-try:
-    with warnings.catch_warnings():
-        warnings.filterwarnings("ignore", category=UserWarning)
-        from transformers import AutoTokenizer
-finally:
-    sys.stderr = _original_stderr
 
 from crackerjack.models.semantic_models import SemanticConfig
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
+DEFAULT_OPENAI_API_KEY_ENV = "OPENAI_API_KEY"
+DEFAULT_LOCAL_BASE_URL = "http://localhost:8081"
+LOCAL_BASE_URL_ENV = "LLAMA_SERVER_URL"
+EMBEDDING_TIMEOUT_SECONDS = 60.0
+LOCAL_PROBE_TIMEOUT_SECONDS = 2.0
+OPENAI_BATCH_SIZE = 64
+# text-embedding-3-large is natively 3072-wide; reaching the fleet width
+# requires the ``dimensions`` field on every request.
+OPENAI_NATIVE_WIDTH = 3072
+
+# Module-level seams for tests, mirroring
+# ``crackerjack.skills.github_client``. Production calls the bound
+# helpers; tests override them with ``httpx2.Response``-shaped stubs.
+_client_post: Any = None
+_client_get: Any = None
+
+
+def _install_default_seams() -> None:
+    global _client_post, _client_get
+    if _client_post is None:
+        _client_post = httpx.Client.post
+    if _client_get is None:
+        _client_get = httpx.Client.get
+
+
+_install_default_seams()
+
+
+@dataclass(frozen=True)
+class LegCapability:
+    """How a leg reaches the configured width.
+
+    The client decides whether to send the width field from this
+    declaration, never from the model's name.
+    """
+
+    name: str
+    native_width: int | None
+    supports_server_truncation: bool
+    dimension_field: str | None = None
+
+
+OPENAI_LEG = LegCapability(
+    name="openai",
+    native_width=OPENAI_NATIVE_WIDTH,
+    supports_server_truncation=True,
+    dimension_field="dimensions",
+)
+LOCAL_LEG = LegCapability(
+    name="local",
+    native_width=None,
+    supports_server_truncation=False,
+)
+
+
+def resolve_openai_leg() -> tuple[str, str]:
+    """Resolve the OpenAI leg's ``(base_url, api_key_env)``.
+
+    The provider catalogue is Oneiric's packaged ``settings/providers.yaml``
+    (via ``oneiric.routing.catalogue.load_catalogue``), not the retired
+    Bifrost gateway resolver.
+    """
+    try:
+        from oneiric.routing.catalogue import load_catalogue
+
+        catalogue = load_catalogue()
+    except Exception as exc:
+        logger.warning(
+            "Could not load Oneiric provider catalogue (%s); using OpenAI defaults",
+            exc,
+        )
+        return DEFAULT_OPENAI_BASE_URL, DEFAULT_OPENAI_API_KEY_ENV
+
+    for provider in catalogue.providers:
+        if provider.name == "openai":
+            base_url = provider.base_url or DEFAULT_OPENAI_BASE_URL
+            api_key_env = provider.api_key_env or DEFAULT_OPENAI_API_KEY_ENV
+            return base_url.rstrip("/"), api_key_env
+
+    logger.warning(
+        "Oneiric provider catalogue has no 'openai' provider; using OpenAI defaults",
+    )
+    return DEFAULT_OPENAI_BASE_URL, DEFAULT_OPENAI_API_KEY_ENV
+
+
+def local_leg_base_url() -> str:
+    """Return the local llama.cpp base URL (bare root, no ``/v1``)."""
+    raw = os.getenv(LOCAL_BASE_URL_ENV, DEFAULT_LOCAL_BASE_URL).strip()
+    return (raw or DEFAULT_LOCAL_BASE_URL).rstrip("/")
+
 
 class EmbeddingService:
     def __init__(self, config: SemanticConfig) -> None:
         self.config = config
-        self._session: Any | None = None
-        self._tokenizer: Any | None = None
-        self._model_loaded = False
+        self._active_leg: str | None = None
 
-    @property
-    def session(self) -> Any:
-        if not self._model_loaded:
-            self._load_model()
-        if self._session is None:
-            msg = f"Failed to load ONNX model: {self.config.embedding_model}"
-            raise RuntimeError(msg)
-        return self._session
+    def eligible_legs(self) -> list[str]:
+        """Return the legs ``embedding_backend`` allows, in chain order."""
+        backend = self.config.embedding_backend
+        if backend == "openai":
+            return ["openai"]
+        if backend == "local":
+            return ["local"]
+        return ["openai", "local"]
 
-    @property
-    def tokenizer(self) -> Any:
-        if not self._model_loaded:
-            self._load_model()
-        if self._tokenizer is None:
-            msg = f"Failed to load tokenizer: {self.config.embedding_model}"
-            raise RuntimeError(msg)
-        return self._tokenizer
+    def _openai_credentials(self) -> tuple[str, str] | None:
+        base_url, api_key_env = resolve_openai_leg()
+        api_key = os.getenv(api_key_env, "").strip()
+        if not api_key:
+            return None
+        return base_url, api_key
 
-    def _load_model(self) -> None:
+    def _local_available(self) -> bool:
+        base_url = local_leg_base_url()
         try:
-            logger.info(f"Loading ONNX embedding model: {self.config.embedding_model}")
+            with httpx.Client(timeout=LOCAL_PROBE_TIMEOUT_SECONDS) as client:
+                response = _client_get(client, f"{base_url}/v1/models")
+        except Exception:
+            logger.debug("Local embedding leg unreachable at %s", base_url)
+            return False
+        return getattr(response, "status_code", 0) == 200
 
-            model_name = self.config.embedding_model
+    def _select_leg(self) -> str | None:
+        for leg in self.eligible_legs():
+            if leg == "openai" and self._openai_credentials() is not None:
+                return leg
+            if leg == "local" and self._local_available():
+                return leg
+        return None
 
-            self._tokenizer = AutoTokenizer.from_pretrained(
-                model_name,
-                revision="main",  # nosec B615
-            )
+    def is_model_available(self) -> bool:
+        return self._select_leg() is not None
 
-            self._session = None
-            self._model_loaded = True
-
-            logger.info(
-                f"Successfully loaded tokenizer for: {self.config.embedding_model}",
-            )
-            logger.warning(
-                "ONNX session not implemented yet - using fallback embeddings",
-            )
-
-        except Exception as e:
-            logger.exception(
-                f"Failed to load embedding model {self.config.embedding_model}: {e}",
-            )
-            self._session = None
-            self._tokenizer = None
-            self._model_loaded = True
+    def get_model_info(self) -> dict[str, Any]:
+        active_leg = self._select_leg()
+        base_url, api_key_env = resolve_openai_leg()
+        info: dict[str, Any] = {
+            "model_name": self.config.embedding_model,
+            "loaded": active_leg is not None,
+            "embedding_dimension": self.config.embedding_dimension,
+            "embedding_backend": self.config.embedding_backend,
+            "active_leg": active_leg,
+            "eligible_legs": self.eligible_legs(),
+            "openai_base_url": base_url,
+            "openai_api_key_env": api_key_env,
+            "local_base_url": local_leg_base_url(),
+        }
+        if active_leg is None:
+            info["error"] = "No embedding leg available"
+        return info
 
     def generate_embedding(self, text: str) -> list[float]:
         if not text.strip():
@@ -89,35 +172,21 @@ class EmbeddingService:
             raise ValueError(msg)
 
         try:
-            return self._generate_fallback_embedding(text)
-
+            return self._embed_texts([text])[0]
+        except ValueError:
+            raise
         except Exception as e:
             logger.exception(f"Failed to generate embedding for text: {e}")
             msg = f"Embedding generation failed: {e}"
             raise RuntimeError(msg) from e
-
-    def _generate_fallback_embedding(self, text: str) -> list[float]:
-        text_hash = hashlib.sha256(text.encode()).hexdigest()
-
-        embedding = []
-        for i in range(0, min(len(text_hash), 96), 2):
-            hex_pair = text_hash[i : i + 2]
-            value = int(hex_pair, 16) / 255.0
-            embedding.extend([value] * 8)
-
-        dimension = self.config.embedding_dimension
-        while len(embedding) < dimension:
-            embedding.append(0.0)
-
-        return embedding[:dimension]
 
     def generate_embeddings_batch(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             msg = "Cannot generate embeddings for empty text list"
             raise ValueError(msg)
 
-        valid_texts = []
-        valid_indices = []
+        valid_texts: list[str] = []
+        valid_indices: list[int] = []
 
         for i, text in enumerate(texts):
             if text.strip():
@@ -130,20 +199,147 @@ class EmbeddingService:
 
         try:
             logger.debug(f"Generating embeddings for {len(valid_texts)} texts")
-
-            result: list[list[float]] = [[] for _ in texts]
-
-            for i, text in enumerate(valid_texts):
-                original_index = valid_indices[i]
-                embedding = self._generate_fallback_embedding(text)
-                result[original_index] = embedding
-
-            return result
-
+            vectors = self._embed_texts(valid_texts)
+        except ValueError:
+            raise
         except Exception as e:
             logger.exception(f"Failed to generate batch embeddings: {e}")
             msg = f"Batch embedding generation failed: {e}"
             raise RuntimeError(msg) from e
+
+        result: list[list[float]] = [[] for _ in texts]
+        for index, vector in zip(valid_indices, vectors, strict=True):
+            result[index] = vector
+        return result
+
+    def _embed_texts(self, texts: list[str]) -> list[list[float]]:
+        leg = self._select_leg()
+        if leg is None:
+            msg = (
+                f"No embedding leg available for backend "
+                f"{self.config.embedding_backend!r}: set "
+                f"{resolve_openai_leg()[1]} for the OpenAI leg or run a local "
+                f"llama.cpp server at {local_leg_base_url()}"
+            )
+            raise RuntimeError(msg)
+
+        if leg == "openai":
+            vectors = self._embed_openai(texts)
+        else:
+            vectors = self._embed_local(texts)
+
+        self._active_leg = leg
+        return self._enforce_width(vectors, leg)
+
+    def _embed_openai(self, texts: list[str]) -> list[list[float]]:
+        credentials = self._openai_credentials()
+        if credentials is None:
+            msg = "OpenAI API key is not configured"
+            raise RuntimeError(msg)
+        base_url, api_key = credentials
+        target = self.config.embedding_dimension
+        if OPENAI_LEG.native_width is not None and target > OPENAI_LEG.native_width:
+            msg = (
+                f"embedding_dimension={target} exceeds the OpenAI leg's "
+                f"native width {OPENAI_LEG.native_width}"
+            )
+            raise ValueError(msg)
+
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+        url = f"{base_url}/embeddings"
+        vectors: list[list[float]] = []
+        for start in range(0, len(texts), OPENAI_BATCH_SIZE):
+            batch = texts[start : start + OPENAI_BATCH_SIZE]
+            payload: dict[str, Any] = {
+                "model": self.config.embedding_model,
+                "input": batch,
+            }
+            if (
+                OPENAI_LEG.supports_server_truncation
+                and OPENAI_LEG.dimension_field is not None
+                and target != OPENAI_LEG.native_width
+            ):
+                payload[OPENAI_LEG.dimension_field] = target
+            vectors.extend(
+                self._post_embeddings(
+                    url,
+                    payload,
+                    headers,
+                    expected=len(batch),
+                    leg=OPENAI_LEG.name,
+                ),
+            )
+        return vectors
+
+    def _embed_local(self, texts: list[str]) -> list[list[float]]:
+        url = f"{local_leg_base_url()}/v1/embeddings"
+        payload: dict[str, Any] = {
+            "model": self.config.embedding_model,
+            "input": texts,
+        }
+        return self._post_embeddings(
+            url,
+            payload,
+            {},
+            expected=len(texts),
+            leg=LOCAL_LEG.name,
+        )
+
+    def _post_embeddings(
+        self,
+        url: str,
+        payload: dict[str, Any],
+        headers: dict[str, str],
+        *,
+        expected: int,
+        leg: str,
+    ) -> list[list[float]]:
+        timeout = httpx.Timeout(EMBEDDING_TIMEOUT_SECONDS)
+        with httpx.Client(timeout=timeout) as client:
+            response = _client_post(client, url, json=payload, headers=headers)
+        status = getattr(response, "status_code", 0)
+        if status >= 400:
+            text = getattr(response, "text", "") or ""
+            msg = f"{leg} embedding request failed with HTTP {status}: {text[:200]}"
+            raise RuntimeError(msg)
+        try:
+            body = response.json()
+        except Exception as exc:
+            msg = f"{leg} embedding response was not valid JSON: {exc}"
+            raise RuntimeError(msg) from exc
+        return _parse_embedding_response(body, expected, leg)
+
+    def _enforce_width(
+        self,
+        vectors: list[list[float]],
+        leg: str,
+    ) -> list[list[float]]:
+        target = self.config.embedding_dimension
+        if leg == LOCAL_LEG.name:
+            # llama.cpp rejects the ``dimensions`` field, so truncate
+            # client-side when the model is wider than the target.
+            enforced: list[list[float]] = []
+            for vector in vectors:
+                if len(vector) < target:
+                    msg = (
+                        f"Embedding width mismatch from {leg} leg: model "
+                        f"returned {len(vector)} dimensions, configured {target}"
+                    )
+                    raise ValueError(msg)
+                enforced.append(vector[:target])
+            return enforced
+
+        for vector in vectors:
+            if len(vector) != target:
+                msg = (
+                    f"Embedding width mismatch from {leg} leg: expected "
+                    f"{target}, got {len(vector)}"
+                )
+                raise ValueError(msg)
+        return vectors
 
     def calculate_similarity(
         self,
@@ -273,36 +469,26 @@ class EmbeddingService:
 
         return sentences or [text]
 
-    def is_model_available(self) -> bool:
-        if not self._model_loaded:
-            try:
-                self._load_model()
-            except Exception:
-                return False
 
-        return self._session is not None
+def _parse_embedding_response(
+    body: Any,
+    expected: int,
+    leg: str,
+) -> list[list[float]]:
+    items = body.get("data") if isinstance(body, dict) else None
+    if not isinstance(items, list) or len(items) != expected:
+        returned = len(items) if isinstance(items, list) else "no"
+        msg = (
+            f"{leg} embedding response returned {returned} vectors, expected {expected}"
+        )
+        raise RuntimeError(msg)
 
-    def get_model_info(self) -> dict[str, Any]:
-        if not self.is_model_available():
-            return {
-                "model_name": self.config.embedding_model,
-                "loaded": False,
-                "error": "Model not available",
-                "embedding_dimension": self.config.embedding_dimension,
-            }
-
-        try:
-            test_embedding = self._generate_fallback_embedding("test")
-            return {
-                "model_name": self.config.embedding_model,
-                "loaded": True,
-                "max_seq_length": "unknown",
-                "embedding_dimension": len(test_embedding),
-                "device": "cpu",
-            }
-        except Exception as e:
-            return {
-                "model_name": self.config.embedding_model,
-                "loaded": True,
-                "error": str(e),
-            }
+    ordered = sorted(items, key=lambda item: item.get("index", 0))
+    vectors: list[list[float]] = []
+    for item in ordered:
+        embedding = item.get("embedding") if isinstance(item, dict) else None
+        if not isinstance(embedding, list) or not embedding:
+            msg = f"{leg} embedding response contained a malformed vector"
+            raise RuntimeError(msg)
+        vectors.append([float(value) for value in embedding])
+    return vectors

@@ -15,7 +15,10 @@ match the existing crackerjack test layout at
 
 from __future__ import annotations
 
+import sqlite3
 import time
+from datetime import datetime
+from pathlib import Path
 
 import pytest
 from mcp_common.health.aggregator import aggregate_feed_states
@@ -252,3 +255,169 @@ def test_build_health_envelope_returns_uninitialized_envelope_when_none(
     """
     monkeypatch.setattr("crackerjack.mcp.signer_feed._signer_feed_state", None)
     assert build_health_envelope() is None
+
+
+def _create_semantic_index_db(path: Path, rows: list[tuple[str, str, str]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "CREATE TABLE embeddings ("
+            "chunk_id TEXT PRIMARY KEY, file_path TEXT NOT NULL, "
+            "content TEXT NOT NULL, embedding BLOB NOT NULL, "
+            "created_at TEXT NOT NULL, file_hash TEXT NOT NULL, "
+            "start_line INTEGER NOT NULL, end_line INTEGER NOT NULL, "
+            "file_type TEXT NOT NULL)"
+        )
+        conn.executemany(
+            "INSERT INTO embeddings (chunk_id, file_path, content, embedding, "
+            "created_at, file_hash, start_line, end_line, file_type) "
+            "VALUES (?, ?, '', '[]', ?, 'hash', 1, 2, '.py')",
+            rows,
+        )
+        conn.commit()
+
+
+def test_semantic_index_feed_path_env_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from crackerjack.mcp import semantic_feed
+
+    override = tmp_path / "custom.db"
+    monkeypatch.setenv(semantic_feed.SEMANTIC_INDEX_DB_ENV, str(override))
+    assert semantic_feed.resolve_semantic_index_db_path() == override
+
+
+def test_semantic_index_feed_path_defaults_to_cwd(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from crackerjack.mcp import semantic_feed
+
+    monkeypatch.delenv(semantic_feed.SEMANTIC_INDEX_DB_ENV, raising=False)
+    monkeypatch.chdir(tmp_path)
+    assert (
+        semantic_feed.resolve_semantic_index_db_path()
+        == tmp_path / ".crackerjack" / "semantic_index.db"
+    )
+
+
+def test_semantic_index_feed_missing_index_with_producer_is_warming_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from crackerjack.mcp import semantic_feed
+
+    monkeypatch.setenv(
+        semantic_feed.SEMANTIC_INDEX_DB_ENV, str(tmp_path / "missing.db")
+    )
+    monkeypatch.setattr(semantic_feed, "semantic_producer_available", lambda: True)
+
+    feed = semantic_feed.get_semantic_index_feed_state()
+
+    assert feed.entities_count == 0
+    assert feed.cycles_total == 1
+    assert feed.ingester_running is True
+    snapshot = aggregate_feed_states({"semantic_index": feed}, halflife_seconds=60)
+    assert snapshot["status"] == StatusValue.WARMING_UP
+    assert snapshot["checks"]["semantic_index"]["healthy"] is False
+
+
+def test_semantic_index_feed_populated_index_is_healthy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from crackerjack.mcp import semantic_feed
+
+    db_path = tmp_path / "semantic_index.db"
+    created = "2026-01-02T03:04:05"
+    _create_semantic_index_db(
+        db_path,
+        [("chunk-1", "/tmp/a.py", created), ("chunk-2", "/tmp/b.py", created)],
+    )
+    monkeypatch.setenv(semantic_feed.SEMANTIC_INDEX_DB_ENV, str(db_path))
+    monkeypatch.setattr(semantic_feed, "semantic_producer_available", lambda: True)
+
+    feed = semantic_feed.get_semantic_index_feed_state()
+
+    assert feed.entities_count == 2
+    assert feed.ingester_running is True
+    assert feed.last_updated_timestamp == pytest.approx(
+        datetime.fromisoformat(created).timestamp()
+    )
+    snapshot = aggregate_feed_states({"semantic_index": feed}, halflife_seconds=60)
+    assert snapshot["status"] == StatusValue.HEALTHY
+
+
+def test_semantic_index_feed_absent_producer_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from crackerjack.mcp import semantic_feed
+
+    monkeypatch.setenv(
+        semantic_feed.SEMANTIC_INDEX_DB_ENV, str(tmp_path / "missing.db")
+    )
+    monkeypatch.setattr(semantic_feed, "semantic_producer_available", lambda: False)
+
+    feed = semantic_feed.get_semantic_index_feed_state()
+
+    assert feed.ingester_running is False
+    assert feed.cycles_total == 0
+    snapshot = aggregate_feed_states({"semantic_index": feed}, halflife_seconds=60)
+    assert snapshot["status"] == StatusValue.FAILED
+    assert "ingester_not_running" in snapshot["reason_codes"]
+
+
+def test_semantic_index_feed_read_error_is_recorded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from crackerjack.mcp import semantic_feed
+
+    monkeypatch.setenv(semantic_feed.SEMANTIC_INDEX_DB_ENV, str(tmp_path / "broken.db"))
+    monkeypatch.setattr(semantic_feed, "semantic_producer_available", lambda: True)
+
+    def _boom(_path: Path) -> tuple[int, float | None]:
+        raise OSError("disk gone")
+
+    monkeypatch.setattr(semantic_feed, "_read_index_summary", _boom)
+
+    feed = semantic_feed.get_semantic_index_feed_state()
+
+    assert feed.entities_count == 0
+    assert feed.errors_total == 1
+    assert feed.errors_within_window == 1
+    assert feed.last_error_at is not None
+
+
+def test_health_snapshot_includes_semantic_index(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from crackerjack.mcp import health as health_module
+    from crackerjack.mcp.signer_feed import SignerFeedState
+    from crackerjack.skills_signer import (
+        SkillsSigner,
+        build_pubkey_manifest,
+        generate_keypair,
+    )
+
+    keypair = generate_keypair()
+    signer_state = SignerFeedState(
+        manifest=build_pubkey_manifest(keypair),
+        signer=SkillsSigner.from_keypair(keypair),
+    )
+    signer_state.record_cycle()
+    monkeypatch.setattr("crackerjack.mcp.signer_feed._signer_feed_state", signer_state)
+    semantic_state = HealthFeedState(
+        entities_count=3,
+        last_updated_timestamp=1234.5,
+        cycles_total=1,
+        errors_total=0,
+        ingester_running=True,
+    )
+    monkeypatch.setattr(
+        health_module,
+        "get_semantic_index_feed_state",
+        lambda: semantic_state,
+    )
+
+    snapshot = health_module.build_health_snapshot()
+
+    assert snapshot is not None
+    assert set(snapshot["checks"]) == {"skills_signer", "semantic_index"}
+    assert snapshot["checks"]["semantic_index"]["entities_count"] == 3

@@ -343,23 +343,23 @@ class TestSemanticConfig:
         """Verify default SemanticConfig values."""
         config = SemanticConfig()
         assert config.embedding_backend == "auto"
-        assert config.embedding_model == "all-MiniLM-L6-v2"
+        assert config.embedding_model == "text-embedding-3-large"
         assert config.chunk_size == 500
         assert config.chunk_overlap == 50
         assert config.max_search_results == 10
         assert config.similarity_threshold == 0.7
-        assert config.embedding_dimension == 384
+        assert config.embedding_dimension == 1024
         assert config.cache_ttl_hours == 24
 
     def test_custom_semantic_config(self) -> None:
         """Verify custom SemanticConfig."""
         config = SemanticConfig(
-            embedding_backend="onnxruntime",
+            embedding_backend="openai",
             embedding_model="all-MiniLM-L6-v2",
             chunk_size=1000,
             similarity_threshold=0.5,
         )
-        assert config.embedding_backend == "onnxruntime"
+        assert config.embedding_backend == "openai"
         assert config.embedding_model == "all-MiniLM-L6-v2"
         assert config.chunk_size == 1000
         assert config.similarity_threshold == 0.5
@@ -381,11 +381,13 @@ class TestSemanticConfig:
     def test_semantic_config_embedding_backend_literal(self) -> None:
         """Verify embedding_backend is literal type."""
         SemanticConfig(embedding_backend="auto")
-        SemanticConfig(embedding_backend="onnxruntime")
-        SemanticConfig(embedding_backend="fallback")
+        SemanticConfig(embedding_backend="openai")
+        SemanticConfig(embedding_backend="local")
 
         with pytest.raises(ValidationError):
             SemanticConfig(embedding_backend="invalid")
+        with pytest.raises(ValidationError):
+            SemanticConfig(embedding_backend="onnxruntime")
 
     def test_semantic_config_chunk_size_bounds(self) -> None:
         """Verify chunk_size validation (100-2000)."""

@@ -22,6 +22,7 @@ from typing import Any
 from mcp_common.health.aggregator import HealthSnapshot, aggregate_feed_states
 from mcp_common.health.feed import HealthFeedState, StatusValue
 
+from crackerjack.mcp.semantic_feed import get_semantic_index_feed_state
 from crackerjack.mcp.signer_feed import SignerFeedState, get_signer_feed_state
 
 # Plan §5 Phase 1.2: ``HEALTH_FEED_HALFLIFE_SECONDS=60`` per adopter
@@ -86,8 +87,15 @@ def build_health_snapshot() -> HealthSnapshot | None:
         return None
 
     feed_state = _signer_to_feed_state(state)
+    semantic_index_feed = get_semantic_index_feed_state()
     halflife = get_health_feed_halflife_seconds()
-    return aggregate_feed_states({"skills_signer": feed_state}, halflife)
+    return aggregate_feed_states(
+        {
+            "skills_signer": feed_state,
+            "semantic_index": semantic_index_feed,
+        },
+        halflife,
+    )
 
 
 def build_health_envelope() -> dict[str, Any] | None:

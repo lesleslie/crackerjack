@@ -33,6 +33,7 @@ from crackerjack.mcp.context import (
 )
 from crackerjack.mcp.tools import semantic_tools
 from crackerjack.models.semantic_models import SemanticConfig
+from crackerjack.services.ai import embeddings as embeddings_module
 from crackerjack.services.vector_store import VectorStore
 from tests.unit.mcp.tools import _extract_payload  # noqa: TID
 
@@ -60,15 +61,50 @@ def _make_app_with_empty_index(tmp_path: Path) -> FastMCP:
     return app
 
 
+class _FakeResponse:
+    def __init__(self, payload: dict) -> None:
+        self._payload = payload
+        self.status_code = 200
+        self.text = json.dumps(payload)
+
+    def json(self) -> dict:
+        return self._payload
+
+
+@pytest.fixture(autouse=True)
+def _fake_embedding_leg(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Stub the OpenAI leg so indexing and search need no network."""
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setattr(
+        embeddings_module,
+        "resolve_openai_leg",
+        lambda: ("https://api.openai.com/v1", "OPENAI_API_KEY"),
+    )
+
+    def _post(
+        _client: object,
+        _url: str,
+        *,
+        json: dict,
+        headers: dict[str, str],
+    ) -> _FakeResponse:
+        width = int(json.get("dimensions", 1024))
+        data = [
+            {"index": index, "embedding": [1.0] * width}
+            for index in range(len(json["input"]))
+        ]
+        return _FakeResponse({"data": data})
+
+    monkeypatch.setattr(embeddings_module, "_client_post", _post)
+
+
 def _make_config() -> SemanticConfig:
     """Build the default config used by the crackerjack_search_semantic handler."""
     return SemanticConfig(
-        embedding_model="sentence-transformers/all-MiniLM-L6-v2",
         chunk_size=512,
         chunk_overlap=50,
         max_search_results=10,
         similarity_threshold=0.7,
-        embedding_dimension=384,
     )
 
 

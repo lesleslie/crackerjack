@@ -6,6 +6,11 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
+from crackerjack.services.ai.dimensions import (
+    FLEET_EMBEDDING_DIM,
+    FLEET_EMBEDDING_MODEL,
+)
+
 
 class EmbeddingVector(BaseModel):
     file_path: Path = Field(..., description="Path to the source file")
@@ -133,13 +138,16 @@ class IndexingProgress(BaseModel):
 
 
 class SemanticConfig(BaseModel):
-    embedding_backend: t.Literal["auto", "onnxruntime", "fallback"] = Field(
+    embedding_backend: t.Literal["auto", "openai", "local"] = Field(
         default="auto",
-        description="Embedding backend: 'onnxruntime', 'fallback', or 'auto' to detect automatically",
+        description=(
+            "Embedding backend: 'openai' for OpenAI legs only, 'local' for "
+            "local legs only, or 'auto' for the full chain"
+        ),
     )
     embedding_model: str = Field(
-        default="all-MiniLM-L6-v2",
-        description="Sentence transformer model name (for onnxruntime)",
+        default=FLEET_EMBEDDING_MODEL,
+        description="Embedding model name",
     )
     chunk_size: int = Field(
         default=500,
@@ -166,9 +174,9 @@ class SemanticConfig(BaseModel):
         description="Minimum similarity threshold",
     )
     embedding_dimension: int = Field(
-        default=384,
+        default=FLEET_EMBEDDING_DIM,
         ge=128,
-        le=1024,
+        le=4096,
         description="Embedding vector dimension",
     )
     max_file_size_mb: int = Field(

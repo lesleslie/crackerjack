@@ -132,14 +132,14 @@ class TestParseSemanticConfig:
     def test_empty_returns_default(self) -> None:
         cfg = semantic_tools._parse_semantic_config("")
         assert not isinstance(cfg, str)
-        assert cfg.embedding_model == "sentence-transformers/all-MiniLM-L6-v2"
-        assert cfg.embedding_dimension == 384
+        assert cfg.embedding_model == "text-embedding-3-large"
+        assert cfg.embedding_dimension == 1024
         assert cfg.chunk_size == 512
 
     def test_whitespace_only_returns_default(self) -> None:
         cfg = semantic_tools._parse_semantic_config("   ")
         assert not isinstance(cfg, str)
-        assert cfg.embedding_model == "sentence-transformers/all-MiniLM-L6-v2"
+        assert cfg.embedding_model == "text-embedding-3-large"
 
     def test_valid_json_creates_config(self) -> None:
         cfg = semantic_tools._parse_semantic_config(

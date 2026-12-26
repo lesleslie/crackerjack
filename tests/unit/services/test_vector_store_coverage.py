@@ -586,6 +586,36 @@ def test_get_all_embeddings_filters_file_types(
     store.close()
 
 
+def test_get_all_embeddings_filter_accepts_unprefixed_and_case_variant(
+    monkeypatch: pytest.MonkeyPatch,
+    mock_config: SemanticConfig,
+    temp_db_path: Path,
+) -> None:
+    store, _service = make_store(monkeypatch, mock_config, temp_db_path)
+    insert_embedding_row(temp_db_path, file_path="/tmp/a.py", file_type=".py")
+    insert_embedding_row(
+        temp_db_path, file_path="/tmp/b.md", file_type=".md", chunk_id="chunk-2"
+    )
+    insert_embedding_row(
+        temp_db_path, file_path="/tmp/legacy.py", file_type="py", chunk_id="chunk-3"
+    )
+
+    embeddings = store._get_all_embeddings(["py"])
+
+    assert {row["file_path"] for row in embeddings} == {
+        "/tmp/a.py",
+        "/tmp/legacy.py",
+    }
+    embeddings = store._get_all_embeddings(["PY"])
+    assert {row["file_path"] for row in embeddings} == {
+        "/tmp/a.py",
+        "/tmp/legacy.py",
+    }
+    assert store._get_all_embeddings(["unknown"]) == []
+
+    store.close()
+
+
 def test_get_all_embeddings_without_file_type_filter(
     monkeypatch: pytest.MonkeyPatch,
     mock_config: SemanticConfig,

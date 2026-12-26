@@ -6,7 +6,14 @@ from rich.table import Table
 
 from crackerjack.models.protocols import ConsoleInterface
 from crackerjack.models.semantic_models import SearchQuery, SemanticConfig
-from crackerjack.services.vector_store import VectorStore
+from crackerjack.services.ai.dimensions import (
+    FLEET_EMBEDDING_DIM,
+    FLEET_EMBEDDING_MODEL,
+)
+from crackerjack.services.vector_store import (
+    VectorStore,
+    resolve_semantic_index_db_path,
+)
 from crackerjack.utils.path_redaction import redact_path
 
 
@@ -31,16 +38,16 @@ def handle_semantic_index(
             return
 
         config = SemanticConfig(
-            embedding_model="sentence-transformers/all-MiniLM-L6-v2",
+            embedding_model=FLEET_EMBEDDING_MODEL,
             chunk_size=512,
             chunk_overlap=50,
             max_search_results=10,
             similarity_threshold=0.7,
-            embedding_dimension=384,
+            embedding_dimension=FLEET_EMBEDDING_DIM,
         )
 
-        db_path = Path.cwd() / ".crackerjack" / "semantic_index.db"
-        db_path.parent.mkdir(exist_ok=True)
+        db_path = resolve_semantic_index_db_path()
+        db_path.parent.mkdir(parents=True, exist_ok=True)
         vector_store = VectorStore(config, db_path=db_path)
 
         if path_obj.is_file():
@@ -92,12 +99,12 @@ def handle_semantic_search(
         console.print(f"[cyan]Performing semantic search for:[/cyan] {query}")
 
         config = SemanticConfig(
-            embedding_model="sentence-transformers/all-MiniLM-L6-v2",
+            embedding_model=FLEET_EMBEDDING_MODEL,
             chunk_size=512,
             chunk_overlap=50,
             max_search_results=10,
             similarity_threshold=0.7,
-            embedding_dimension=384,
+            embedding_dimension=FLEET_EMBEDDING_DIM,
         )
 
         search_query = SearchQuery(
@@ -106,8 +113,8 @@ def handle_semantic_search(
             min_similarity=0.3,
         )
 
-        db_path = Path.cwd() / ".crackerjack" / "semantic_index.db"
-        db_path.parent.mkdir(exist_ok=True)
+        db_path = resolve_semantic_index_db_path()
+        db_path.parent.mkdir(parents=True, exist_ok=True)
         vector_store = VectorStore(config, db_path=db_path)
         results = vector_store.search(search_query)
 
@@ -181,16 +188,16 @@ def handle_semantic_stats(console: ConsoleInterface | None = None) -> None:
         console.print("[cyan]Retrieving semantic search index statistics...[/cyan]")
 
         config = SemanticConfig(
-            embedding_model="sentence-transformers/all-MiniLM-L6-v2",
+            embedding_model=FLEET_EMBEDDING_MODEL,
             chunk_size=512,
             chunk_overlap=50,
             max_search_results=10,
             similarity_threshold=0.7,
-            embedding_dimension=384,
+            embedding_dimension=FLEET_EMBEDDING_DIM,
         )
 
-        db_path = Path.cwd() / ".crackerjack" / "semantic_index.db"
-        db_path.parent.mkdir(exist_ok=True)
+        db_path = resolve_semantic_index_db_path()
+        db_path.parent.mkdir(parents=True, exist_ok=True)
         vector_store = VectorStore(config, db_path=db_path)
         stats = vector_store.get_stats()
 
@@ -249,16 +256,16 @@ def handle_remove_from_semantic_index(
         path_obj = Path(file_path)
 
         config = SemanticConfig(
-            embedding_model="sentence-transformers/all-MiniLM-L6-v2",
+            embedding_model=FLEET_EMBEDDING_MODEL,
             chunk_size=512,
             chunk_overlap=50,
             max_search_results=10,
             similarity_threshold=0.7,
-            embedding_dimension=384,
+            embedding_dimension=FLEET_EMBEDDING_DIM,
         )
 
-        db_path = Path.cwd() / ".crackerjack" / "semantic_index.db"
-        db_path.parent.mkdir(exist_ok=True)
+        db_path = resolve_semantic_index_db_path()
+        db_path.parent.mkdir(parents=True, exist_ok=True)
         vector_store = VectorStore(config, db_path=db_path)
         success = vector_store.remove_file(path_obj)
 

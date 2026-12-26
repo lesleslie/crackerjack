@@ -316,12 +316,12 @@ class TestParseSemanticConfig:
         """Test returns default config for empty config string."""
         config = _parse_semantic_config("")
 
-        assert config.embedding_model == "sentence-transformers/all-MiniLM-L6-v2"
+        assert config.embedding_model == "text-embedding-3-large"
         assert config.chunk_size == 512
         assert config.chunk_overlap == 50
         assert config.max_search_results == 10
         assert config.similarity_threshold == 0.7
-        assert config.embedding_dimension == 384
+        assert config.embedding_dimension == 1024
 
     def test_parses_valid_json_config(self) -> None:
         """Test parses valid JSON configuration."""

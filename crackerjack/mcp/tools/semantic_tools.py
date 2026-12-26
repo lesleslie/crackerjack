@@ -3,14 +3,21 @@ import typing as t
 from pathlib import Path
 
 from crackerjack.models.semantic_models import SearchQuery, SemanticConfig
+from crackerjack.services.ai.dimensions import (
+    FLEET_EMBEDDING_DIM,
+    FLEET_EMBEDDING_MODEL,
+)
 from crackerjack.services.ai.embeddings import EmbeddingService
 from crackerjack.services.input_validator import get_input_validator
-from crackerjack.services.vector_store import VectorStore
+from crackerjack.services.vector_store import (
+    VectorStore,
+    resolve_semantic_index_db_path,
+)
 
 
 def _get_persistent_db_path() -> Path:
-    db_path = Path.cwd() / ".crackerjack" / "semantic_index.db"
-    db_path.parent.mkdir(exist_ok=True)
+    db_path = resolve_semantic_index_db_path()
+    db_path.parent.mkdir(parents=True, exist_ok=True)
     return db_path
 
 
@@ -42,8 +49,8 @@ def _register_index_file_tool(mcp_app: t.Any) -> None:
         config_json
             Optional JSON object overriding the semantic config
             (embedding model, chunk size, chunk overlap, similarity
-            threshold, embedding dimension). Defaults to the standard
-            MiniLM configuration.
+            threshold, embedding dimension). Defaults to the fleet
+            embedding configuration.
 
         Returns
         -------
@@ -558,12 +565,12 @@ def _format_embeddings_response(texts_list: list[str], embeddings: list) -> str:
 def _parse_semantic_config(config_json: str) -> SemanticConfig | str:
     if not config_json.strip():
         return SemanticConfig(
-            embedding_model="sentence-transformers/all-MiniLM-L6-v2",
+            embedding_model=FLEET_EMBEDDING_MODEL,
             chunk_size=512,
             chunk_overlap=50,
             max_search_results=10,
             similarity_threshold=0.7,
-            embedding_dimension=384,
+            embedding_dimension=FLEET_EMBEDDING_DIM,
         )
 
     try:

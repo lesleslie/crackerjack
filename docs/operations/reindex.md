@@ -3,7 +3,7 @@ status: active
 role: operations
 kind: how-to
 date: 2026-10-09
-last_reviewed: 2026-10-09
+last_reviewed: 2026-12-26
 superseded_by:
 blocks_on: []
 topic: operations
@@ -76,6 +76,18 @@ flip from `"degraded"` to `"ok"`. The MCP tool
 
 ## Operational notes
 
+- **Embedding provider is required.** Indexing and search call a real
+  embedding leg at the fleet width (`1024`, `text-embedding-3-large`).
+  `embedding_backend="auto"` tries the direct OpenAI leg (`OPENAI_API_KEY`,
+  base URL from Oneiric's provider catalogue) and then a local llama.cpp
+  server (`LLAMA_SERVER_URL`, default `http://localhost:8081`). With no
+  available leg the operation fails loudly — there is no hash fallback.
+- **Index width is recorded.** `index_meta` stores `embedding_dim` and
+  `embedding_model`; opening an index with a different contract (or a
+  legacy index with no recorded contract) rebuilds it deliberately.
+- **Health feed.** `/health` reports a `semantic_index` feed with
+  `entities_count` (indexed chunks) and `ingester_running` (whether an
+  embedding producer is available).
 - **Index scope is cwd-bound.** `.crackerjack/semantic_index.db` is
   created relative to the current working directory. Running
   `crackerjack index /tmp/x` from `/` produces `/crackerjack/semantic_index.db`.

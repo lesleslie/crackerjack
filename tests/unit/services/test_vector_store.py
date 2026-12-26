@@ -3,6 +3,7 @@
 Tests embedding storage, semantic search accuracy, index management, and database operations.
 """
 
+import json
 import sqlite3
 import tempfile
 from pathlib import Path
@@ -432,3 +433,120 @@ class TestContextExtraction:
         # 3. Returns list of (similarity_score, index) tuples
         # 4. Higher scores indicate more similar content
         assert True  # Behavior documented
+
+
+class TestIndexContract:
+    """The index records its dimension/model and rebuilds on mismatch."""
+
+    @staticmethod
+    def _seed_row(store: VectorStore, width: int) -> None:
+        with store._get_connection() as conn:
+            conn.execute(
+                "INSERT INTO embeddings (chunk_id, file_path, content, embedding,"
+                " created_at, file_hash, start_line, end_line, file_type)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    "chunk-1",
+                    "/tmp/example.py",
+                    "content",
+                    json.dumps([0.1] * width),
+                    "2026-01-01T00:00:00",
+                    "hash",
+                    1,
+                    2,
+                    ".py",
+                ),
+            )
+            conn.execute(
+                "INSERT INTO file_tracking (file_path, file_hash, last_indexed,"
+                " chunk_count) VALUES (?, ?, ?, ?)",
+                ("/tmp/example.py", "hash", "2026-01-01T00:00:00", 1),
+            )
+            conn.commit()
+
+    @staticmethod
+    def _meta(store: VectorStore) -> dict[str, str]:
+        with store._get_connection() as conn:
+            rows = conn.execute("SELECT key, value FROM index_meta").fetchall()
+        return {row["key"]: row["value"] for row in rows}
+
+    @staticmethod
+    def _counts(store: VectorStore) -> tuple[int, int]:
+        with store._get_connection() as conn:
+            embeddings = conn.execute(
+                "SELECT COUNT(*) FROM embeddings"
+            ).fetchone()[0]
+            tracked = conn.execute(
+                "SELECT COUNT(*) FROM file_tracking"
+            ).fetchone()[0]
+        return embeddings, tracked
+
+    def test_records_width_and_model_on_open(
+        self, mock_config: SemanticConfig, temp_db_path: Path
+    ) -> None:
+        store = VectorStore(mock_config, db_path=temp_db_path)
+        meta = self._meta(store)
+        assert meta == {
+            "embedding_dim": str(mock_config.embedding_dimension),
+            "embedding_model": mock_config.embedding_model,
+        }
+        store.close()
+
+    def test_reopen_same_contract_keeps_rows(
+        self, mock_config: SemanticConfig, temp_db_path: Path
+    ) -> None:
+        store = VectorStore(mock_config, db_path=temp_db_path)
+        self._seed_row(store, mock_config.embedding_dimension)
+        store.close()
+
+        reopened = VectorStore(mock_config, db_path=temp_db_path)
+        assert self._counts(reopened) == (1, 1)
+        reopened.close()
+
+    def test_width_mismatch_rebuilds_index(
+        self, mock_config: SemanticConfig, temp_db_path: Path
+    ) -> None:
+        store = VectorStore(mock_config, db_path=temp_db_path)
+        self._seed_row(store, mock_config.embedding_dimension)
+        store.close()
+
+        wider = mock_config.model_copy(update={"embedding_dimension": 1024})
+        reopened = VectorStore(wider, db_path=temp_db_path)
+
+        assert self._counts(reopened) == (0, 0)
+        assert self._meta(reopened)["embedding_dim"] == "1024"
+        reopened.close()
+
+    def test_legacy_index_without_meta_is_rebuilt(
+        self, mock_config: SemanticConfig, temp_db_path: Path
+    ) -> None:
+        store = VectorStore(mock_config, db_path=temp_db_path)
+        self._seed_row(store, mock_config.embedding_dimension)
+        with store._get_connection() as conn:
+            conn.execute("DELETE FROM index_meta")
+            conn.commit()
+        store.close()
+
+        reopened = VectorStore(mock_config, db_path=temp_db_path)
+
+        assert self._counts(reopened) == (0, 0)
+        assert self._meta(reopened)["embedding_dim"] == str(
+            mock_config.embedding_dimension
+        )
+        reopened.close()
+
+    def test_model_mismatch_rebuilds_index(
+        self, mock_config: SemanticConfig, temp_db_path: Path
+    ) -> None:
+        store = VectorStore(mock_config, db_path=temp_db_path)
+        self._seed_row(store, mock_config.embedding_dimension)
+        store.close()
+
+        other_model = mock_config.model_copy(
+            update={"embedding_model": "text-embedding-3-large"}
+        )
+        reopened = VectorStore(other_model, db_path=temp_db_path)
+
+        assert self._counts(reopened) == (0, 0)
+        assert self._meta(reopened)["embedding_model"] == "text-embedding-3-large"
+        reopened.close()

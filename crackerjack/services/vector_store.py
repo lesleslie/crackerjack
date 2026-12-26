@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import sqlite3
 import tempfile
 import typing as t
@@ -21,6 +22,16 @@ from crackerjack.services.ai.embeddings import EmbeddingService
 from crackerjack.utils.path_redaction import redact_path
 
 logger = logging.getLogger(__name__)
+
+SEMANTIC_INDEX_DB_ENV = "CRACKERJACK_SEMANTIC_INDEX_DB"
+
+
+def resolve_semantic_index_db_path() -> Path:
+    """Return the persistent semantic index SQLite path."""
+    override = os.getenv(SEMANTIC_INDEX_DB_ENV)
+    if override:
+        return Path(override).expanduser()
+    return Path.cwd() / ".crackerjack" / "semantic_index.db"
 
 
 class VectorStore:
@@ -81,7 +92,61 @@ class VectorStore:
                 )
             """)
 
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS index_meta (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                )
+            """)
+
+            self._reconcile_index_contract(conn)
             conn.commit()
+
+    @staticmethod
+    def _read_meta(conn: sqlite3.Connection, key: str) -> str | None:
+        cursor = conn.execute(
+            "SELECT value FROM index_meta WHERE key = ?",
+            (key,),
+        )
+        row = cursor.fetchone()
+        return row["value"] if row is not None else None
+
+    @staticmethod
+    def _write_meta(conn: sqlite3.Connection, key: str, value: str) -> None:
+        conn.execute(
+            "INSERT OR REPLACE INTO index_meta (key, value) VALUES (?, ?)",
+            (key, value),
+        )
+
+    def _reconcile_index_contract(self, conn: sqlite3.Connection) -> None:
+        """Record the index width/model and rebuild on mismatch.
+
+        A legacy index carries no recorded contract; its vectors cannot
+        be assumed to match the configured width, so it is rebuilt.
+        """
+        target_dim = str(self.config.embedding_dimension)
+        target_model = self.config.embedding_model
+        stored_dim = self._read_meta(conn, "embedding_dim")
+        stored_model = self._read_meta(conn, "embedding_model")
+        row_count = conn.execute("SELECT COUNT(*) FROM embeddings").fetchone()[0]
+
+        mismatch = stored_dim != target_dim or stored_model != target_model
+        if mismatch and (row_count or stored_dim is not None):
+            logger.warning(
+                "Semantic index contract mismatch (stored width=%s model=%s, "
+                "configured width=%s model=%s); rebuilding %d indexed chunks",
+                stored_dim,
+                stored_model,
+                target_dim,
+                target_model,
+                row_count,
+            )
+            conn.execute("DELETE FROM embeddings")
+            conn.execute("DELETE FROM file_tracking")
+
+        if mismatch:
+            self._write_meta(conn, "embedding_dim", target_dim)
+            self._write_meta(conn, "embedding_model", target_model)
 
     @contextmanager
     def _get_connection(self) -> t.Generator[sqlite3.Connection]:
@@ -393,22 +458,39 @@ class VectorStore:
         results.sort(key=lambda x: x.similarity_score, reverse=True)
         return results[: query.max_results]
 
+    @staticmethod
+    def _normalize_file_types(file_types: list[str]) -> list[str]:
+        """Normalize ``"py"`` and ``".py"`` to the stored dotted suffix."""
+        normalized: list[str] = []
+        for raw in file_types:
+            value = raw.strip().lower()
+            if not value:
+                continue
+            if not value.startswith("."):
+                value = f".{value}"
+            if value not in normalized:
+                normalized.append(value)
+        return normalized
+
     def _get_all_embeddings(
         self,
         file_types: list[str] | None = None,
     ) -> list[dict[str, t.Any]]:
         embeddings_data = []
+        normalized_types = self._normalize_file_types(file_types or [])
 
         with self._get_connection() as conn:
-            if file_types:
-                placeholders = ", ".join("?" * len(file_types))
+            if normalized_types:
+                placeholders = ", ".join("?" * len(normalized_types))
 
                 query_template = (
                     "SELECT chunk_id, file_path, content, embedding, start_line, end_line, file_type "
-                    "FROM embeddings WHERE file_type IN ({})"
+                    "FROM embeddings WHERE "
+                    "(CASE WHEN file_type LIKE '.%' THEN LOWER(file_type) "
+                    "ELSE '.' || LOWER(file_type) END) IN ({})"
                 )
                 query_sql = query_template.format(placeholders)  # nosec B608
-                cursor = conn.execute(query_sql, file_types)
+                cursor = conn.execute(query_sql, normalized_types)
             else:
                 cursor = conn.execute("""
                     SELECT chunk_id, file_path, content, embedding, start_line, end_line, file_type
