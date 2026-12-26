@@ -94,12 +94,13 @@ dependencies = [
     # The Bodai span substrate: crackerjack reports spans to akosha's
     # receiver like the other core services, so the receiver's heartbeat
     # watcher can see it. The OpenTelemetry SDK and the OTLP exporters are
-    # deliberately NOT declared here -- mcp-common's producer telemetry
-    # imports them, and mcp-common declares them, so they arrive
-    # transitively. Declaring them here too would mean nothing in this
-    # package imports them by name, which is exactly what creosote
-    # checks, so the comprehensive stage would report them as unused.
-    # The floor on mcp-common is what guarantees they arrive.
+    # deliberately NOT declared here directly -- mcp-common's producer
+    # telemetry declares them, so they arrive transitively, and the floor on
+    # mcp-common is what guarantees they arrive.
+    # ``crackerjack/pytest_otel.py`` imports them by name lazily, only when
+    # ``--otel-test-spans`` is passed; the plugin is a no-op otherwise. No
+    # separate floor is added here because the pin belongs with mcp-common's
+    # producer telemetry.
     # REQ-BIFROST-010 (bifrost plan §5 Phase 5, 2026-10-17): the
     # FallbackChainCodeFixer consults the oneiric BifrostLLMRouter
     # singleton (``oneiric.adapters.llm.bifrost.get_router()``) for
@@ -227,6 +228,13 @@ crackerjack = "crackerjack.__main__:cli"
 # dispatcher via importlib.metadata under the "bodai.apps" group.
 [project.entry-points."bodai.apps"]
 crackerjack = "crackerjack.cli:app"
+
+# Opt-in pytest plugin (pytest-otel plan Phase 2). Loaded by pytest for
+# every repo that has crackerjack available, but it is a complete no-op
+# unless ``--otel-test-spans`` is passed: no provider, no import of the
+# OpenTelemetry modules, no export.
+[project.entry-points.pytest11]
+crackerjack-otel-test-spans = "crackerjack.pytest_otel"
 
 # Phase 1 — multi-language extension. The Python adapter is the only
 # built-in. Swift, Kotlin, Web (CSS/HTML/JS/TS + Jinja) ship in
