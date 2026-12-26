@@ -6,13 +6,17 @@ Tests embedding storage, semantic search accuracy, index management, and databas
 import json
 import sqlite3
 import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
-from crackerjack.models.semantic_models import SemanticConfig
-from crackerjack.services.vector_store import VectorStore
+from crackerjack.models.semantic_models import EmbeddingVector, SemanticConfig
+from crackerjack.services.vector_store import (
+    EmbeddingSpaceMismatchError,
+    VectorStore,
+)
 
 
 @pytest.fixture
@@ -146,7 +150,9 @@ class TestDatabaseOperations:
 
         store.close()
 
-    def test_close_method(self, mock_config: SemanticConfig, temp_db_path: Path) -> None:
+    def test_close_method(
+        self, mock_config: SemanticConfig, temp_db_path: Path
+    ) -> None:
         """Test close method properly closes database."""
         store = VectorStore(mock_config, db_path=temp_db_path)
 
@@ -194,8 +200,9 @@ class TestIndexStats:
         with store._get_connection() as conn:
             conn.executemany(
                 "INSERT INTO embeddings (chunk_id, file_path, content, embedding,"
-                " created_at, file_hash, start_line, end_line, file_type)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " created_at, file_hash, start_line, end_line, file_type,"
+                " embedding_model, embedding_dim)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     (
                         f"chunk-{index}",
@@ -207,6 +214,8 @@ class TestIndexStats:
                         1,
                         2,
                         "py",
+                        mock_config.embedding_model,
+                        dimension,
                     )
                     for index in range(3)
                 ],
@@ -245,9 +254,7 @@ class TestFileValidation:
         store = VectorStore(mock_config, db_path=temp_db_path)
 
         # New file should need reindexing (not in tracking table)
-        needs_reindex = store._needs_reindexing(
-            Path("/new/file.py"), "hash123"
-        )
+        needs_reindex = store._needs_reindexing(Path("/new/file.py"), "hash123")
         assert needs_reindex is True
 
         store.close()
@@ -268,9 +275,7 @@ class TestFileValidation:
             conn.commit()
 
         # Same hash should not need reindexing
-        needs_reindex = store._needs_reindexing(
-            Path("/test/file.py"), "hash123"
-        )
+        needs_reindex = store._needs_reindexing(Path("/test/file.py"), "hash123")
         assert needs_reindex is False
 
         store.close()
@@ -291,9 +296,7 @@ class TestFileValidation:
             conn.commit()
 
         # Different hash should need reindexing
-        needs_reindex = store._needs_reindexing(
-            Path("/test/file.py"), "new_hash"
-        )
+        needs_reindex = store._needs_reindexing(Path("/test/file.py"), "new_hash")
         assert needs_reindex is True
 
         store.close()
@@ -364,9 +367,7 @@ class TestSearchWorkflow:
 class TestEmbeddingStorage:
     """Tests for embedding storage (documentation tests)."""
 
-    def test_embedding_storage_format(
-        self, mock_config: SemanticConfig
-    ) -> None:
+    def test_embedding_storage_format(self, mock_config: SemanticConfig) -> None:
         """Test embedding storage format (documentation test)."""
         # Embeddings are stored in 'embeddings' table with:
         # - chunk_id (TEXT PRIMARY KEY)
@@ -380,9 +381,7 @@ class TestEmbeddingStorage:
         # - file_type (TEXT NOT NULL) - file extension
         assert True  # Format documented
 
-    def test_file_tracking_format(
-        self, mock_config: SemanticConfig
-    ) -> None:
+    def test_file_tracking_format(self, mock_config: SemanticConfig) -> None:
         """Test file tracking format (documentation test)."""
         # File tracking is stored in 'file_tracking' table with:
         # - file_path (TEXT PRIMARY KEY)
@@ -395,9 +394,7 @@ class TestEmbeddingStorage:
 class TestErrorHandling:
     """Tests for error handling scenarios."""
 
-    def test_database_connection_error(
-        self, mock_config: SemanticConfig
-    ) -> None:
+    def test_database_connection_error(self, mock_config: SemanticConfig) -> None:
         """Test handling of database connection errors."""
         # Use invalid database path (directory that doesn't exist)
         invalid_path = Path("/root/invalid/path.db")
@@ -408,7 +405,7 @@ class TestErrorHandling:
             store.close()
             # This test documents expected error behavior
             assert True  # Error handling documented
-        except Exception:
+        except Exception:  # noqa: BLE001
             # Expected behavior - may raise exception
             assert True  # Error handling documented
 
@@ -443,8 +440,9 @@ class TestIndexContract:
         with store._get_connection() as conn:
             conn.execute(
                 "INSERT INTO embeddings (chunk_id, file_path, content, embedding,"
-                " created_at, file_hash, start_line, end_line, file_type)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " created_at, file_hash, start_line, end_line, file_type,"
+                " embedding_model, embedding_dim)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     "chunk-1",
                     "/tmp/example.py",
@@ -455,6 +453,8 @@ class TestIndexContract:
                     1,
                     2,
                     ".py",
+                    store.config.embedding_model,
+                    width,
                 ),
             )
             conn.execute(
@@ -473,12 +473,8 @@ class TestIndexContract:
     @staticmethod
     def _counts(store: VectorStore) -> tuple[int, int]:
         with store._get_connection() as conn:
-            embeddings = conn.execute(
-                "SELECT COUNT(*) FROM embeddings"
-            ).fetchone()[0]
-            tracked = conn.execute(
-                "SELECT COUNT(*) FROM file_tracking"
-            ).fetchone()[0]
+            embeddings = conn.execute("SELECT COUNT(*) FROM embeddings").fetchone()[0]
+            tracked = conn.execute("SELECT COUNT(*) FROM file_tracking").fetchone()[0]
         return embeddings, tracked
 
     def test_records_width_and_model_on_open(
@@ -550,3 +546,237 @@ class TestIndexContract:
         assert self._counts(reopened) == (0, 0)
         assert self._meta(reopened)["embedding_model"] == "text-embedding-3-large"
         reopened.close()
+
+
+class TestEmbeddingSpaceMetadata:
+    """Every stored vector carries its embedding space and reads assert it."""
+
+    @staticmethod
+    def _columns(store: VectorStore) -> dict[str, sqlite3.Row]:
+        with store._get_connection() as conn:
+            rows = conn.execute("PRAGMA table_info(embeddings)").fetchall()
+        return {row["name"]: row for row in rows}
+
+    @staticmethod
+    def _create_legacy_db(
+        db_path: Path,
+        *,
+        meta: dict[str, str] | None,
+        with_row: bool = True,
+    ) -> None:
+        with sqlite3.connect(db_path) as conn:
+            conn.execute("""
+                CREATE TABLE embeddings (
+                    chunk_id TEXT PRIMARY KEY,
+                    file_path TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    embedding BLOB NOT NULL,
+                    created_at TEXT NOT NULL,
+                    file_hash TEXT NOT NULL,
+                    start_line INTEGER NOT NULL,
+                    end_line INTEGER NOT NULL,
+                    file_type TEXT NOT NULL
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE file_tracking (
+                    file_path TEXT PRIMARY KEY,
+                    file_hash TEXT NOT NULL,
+                    last_indexed TEXT NOT NULL,
+                    chunk_count INTEGER NOT NULL DEFAULT 0
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE index_meta (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                )
+            """)
+            if with_row:
+                conn.execute(
+                    "INSERT INTO embeddings (chunk_id, file_path, content, embedding,"
+                    " created_at, file_hash, start_line, end_line, file_type)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        "chunk-1",
+                        "/tmp/example.py",
+                        "content",
+                        json.dumps([0.1] * 768),
+                        "2026-01-01T00:00:00",
+                        "hash",
+                        1,
+                        2,
+                        ".py",
+                    ),
+                )
+                conn.execute(
+                    "INSERT INTO file_tracking (file_path, file_hash, last_indexed,"
+                    " chunk_count) VALUES (?, ?, ?, ?)",
+                    ("/tmp/example.py", "hash", "2026-01-01T00:00:00", 1),
+                )
+            for key, value in (meta or {}).items():
+                conn.execute(
+                    "INSERT INTO index_meta (key, value) VALUES (?, ?)",
+                    (key, value),
+                )
+            conn.commit()
+
+    def test_new_schema_records_space_columns(
+        self, mock_config: SemanticConfig, temp_db_path: Path
+    ) -> None:
+        store = VectorStore(mock_config, db_path=temp_db_path)
+
+        columns = self._columns(store)
+        assert {"embedding_model", "embedding_dim"} <= set(columns)
+        assert columns["embedding_model"]["notnull"] == 1
+        assert columns["embedding_dim"]["notnull"] == 1
+        with store._get_connection() as conn:
+            indexes = {
+                row["name"]
+                for row in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='index'"
+                ).fetchall()
+            }
+        assert "idx_embedding_space" in indexes
+        store.close()
+
+    def test_store_embeddings_writes_space_pair_and_replaces(
+        self, mock_config: SemanticConfig, temp_db_path: Path
+    ) -> None:
+        store = VectorStore(mock_config, db_path=temp_db_path)
+        vector = EmbeddingVector(
+            file_path=Path("/tmp/example.py"),
+            chunk_id="chunk-1",
+            content="content",
+            embedding=[0.1] * mock_config.embedding_dimension,
+            created_at=datetime(2026, 1, 1, tzinfo=UTC),
+            file_hash="hash",
+            start_line=1,
+            end_line=2,
+            file_type=".py",
+        )
+
+        store._store_embeddings([vector])
+        store._store_embeddings([vector.model_copy(update={"content": "updated"})])
+
+        with store._get_connection() as conn:
+            rows = conn.execute(
+                "SELECT content, embedding_model, embedding_dim FROM embeddings"
+            ).fetchall()
+        assert len(rows) == 1
+        assert rows[0]["content"] == "updated"
+        assert rows[0]["embedding_model"] == mock_config.embedding_model
+        assert rows[0]["embedding_dim"] == mock_config.embedding_dimension
+        store.close()
+
+    def test_migrates_legacy_schema_with_matching_meta(
+        self, mock_config: SemanticConfig, temp_db_path: Path
+    ) -> None:
+        self._create_legacy_db(
+            temp_db_path,
+            meta={
+                "embedding_dim": str(mock_config.embedding_dimension),
+                "embedding_model": mock_config.embedding_model,
+            },
+        )
+
+        store = VectorStore(mock_config, db_path=temp_db_path)
+
+        columns = self._columns(store)
+        with store._get_connection() as conn:
+            row = conn.execute(
+                "SELECT embedding_model, embedding_dim FROM embeddings"
+            ).fetchone()
+            counts = (
+                conn.execute("SELECT COUNT(*) FROM embeddings").fetchone()[0],
+                conn.execute("SELECT COUNT(*) FROM file_tracking").fetchone()[0],
+            )
+        assert {"embedding_model", "embedding_dim"} <= set(columns)
+        assert row["embedding_model"] == mock_config.embedding_model
+        assert row["embedding_dim"] == mock_config.embedding_dimension
+        assert counts == (1, 1)
+        store.close()
+
+    def test_migrates_legacy_schema_without_meta_drops_old_rows(
+        self, mock_config: SemanticConfig, temp_db_path: Path
+    ) -> None:
+        self._create_legacy_db(temp_db_path, meta=None)
+
+        store = VectorStore(mock_config, db_path=temp_db_path)
+
+        columns = self._columns(store)
+        with store._get_connection() as conn:
+            counts = (
+                conn.execute("SELECT COUNT(*) FROM embeddings").fetchone()[0],
+                conn.execute("SELECT COUNT(*) FROM file_tracking").fetchone()[0],
+            )
+            meta = {
+                row["key"]: row["value"]
+                for row in conn.execute("SELECT key, value FROM index_meta")
+            }
+        assert {"embedding_model", "embedding_dim"} <= set(columns)
+        assert counts == (0, 0)
+        assert meta == {
+            "embedding_dim": str(mock_config.embedding_dimension),
+            "embedding_model": mock_config.embedding_model,
+        }
+        store.close()
+
+    def test_migrates_legacy_schema_and_rebuilds_on_meta_mismatch(
+        self, mock_config: SemanticConfig, temp_db_path: Path
+    ) -> None:
+        self._create_legacy_db(
+            temp_db_path,
+            meta={"embedding_dim": "384", "embedding_model": "old-model"},
+        )
+
+        store = VectorStore(mock_config, db_path=temp_db_path)
+
+        columns = self._columns(store)
+        with store._get_connection() as conn:
+            counts = (
+                conn.execute("SELECT COUNT(*) FROM embeddings").fetchone()[0],
+                conn.execute("SELECT COUNT(*) FROM file_tracking").fetchone()[0],
+            )
+            meta = {
+                row["key"]: row["value"]
+                for row in conn.execute("SELECT key, value FROM index_meta")
+            }
+        assert {"embedding_model", "embedding_dim"} <= set(columns)
+        assert counts == (0, 0)
+        assert meta["embedding_dim"] == str(mock_config.embedding_dimension)
+        assert meta["embedding_model"] == mock_config.embedding_model
+        store.close()
+
+    def test_read_rejects_mismatched_row_space(
+        self, mock_config: SemanticConfig, temp_db_path: Path
+    ) -> None:
+        store = VectorStore(mock_config, db_path=temp_db_path)
+        with store._get_connection() as conn:
+            conn.execute(
+                "INSERT INTO embeddings (chunk_id, file_path, content, embedding,"
+                " created_at, file_hash, start_line, end_line, file_type,"
+                " embedding_model, embedding_dim)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    "chunk-1",
+                    "/tmp/example.py",
+                    "content",
+                    json.dumps([0.1, 0.2]),
+                    "2026-01-01T00:00:00",
+                    "hash",
+                    1,
+                    2,
+                    ".py",
+                    "other-model",
+                    mock_config.embedding_dimension,
+                ),
+            )
+            conn.commit()
+
+        with pytest.raises(EmbeddingSpaceMismatchError):
+            store._get_existing_embeddings(Path("/tmp/example.py"))
+        with pytest.raises(EmbeddingSpaceMismatchError):
+            store._get_all_embeddings()
+
+        store.close()

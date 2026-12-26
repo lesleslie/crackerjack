@@ -26,6 +26,10 @@ logger = logging.getLogger(__name__)
 SEMANTIC_INDEX_DB_ENV = "CRACKERJACK_SEMANTIC_INDEX_DB"
 
 
+class EmbeddingSpaceMismatchError(RuntimeError):
+    """Raised when a stored vector's embedding space differs from the active one."""
+
+
 def resolve_semantic_index_db_path() -> Path:
     """Return the persistent semantic index SQLite path."""
     override = os.getenv(SEMANTIC_INDEX_DB_ENV)
@@ -69,18 +73,10 @@ class VectorStore:
                     file_hash TEXT NOT NULL,
                     start_line INTEGER NOT NULL,
                     end_line INTEGER NOT NULL,
-                    file_type TEXT NOT NULL
+                    file_type TEXT NOT NULL,
+                    embedding_model TEXT NOT NULL,
+                    embedding_dim INTEGER NOT NULL
                 )
-            """)
-
-            conn.execute("""
-                CREATE INDEX IF NOT EXISTS idx_file_path ON embeddings(file_path)
-            """)
-            conn.execute("""
-                CREATE INDEX IF NOT EXISTS idx_file_hash ON embeddings(file_hash)
-            """)
-            conn.execute("""
-                CREATE INDEX IF NOT EXISTS idx_file_type ON embeddings(file_type)
             """)
 
             conn.execute("""
@@ -97,6 +93,22 @@ class VectorStore:
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL
                 )
+            """)
+
+            self._migrate_embeddings_schema(conn)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS idx_file_path ON embeddings(file_path)
+            """)
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS idx_file_hash ON embeddings(file_hash)
+            """)
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS idx_file_type ON embeddings(file_type)
+            """)
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS idx_embedding_space
+                ON embeddings(embedding_model, embedding_dim)
             """)
 
             self._reconcile_index_contract(conn)
@@ -117,6 +129,84 @@ class VectorStore:
             "INSERT OR REPLACE INTO index_meta (key, value) VALUES (?, ?)",
             (key, value),
         )
+
+    def _migrate_embeddings_schema(self, conn: sqlite3.Connection) -> None:
+        """Add per-row embedding space columns to an older embeddings table.
+
+        The space is recorded as the (model, dimension) pair rather than a
+        derived space_version so it matches the existing ``index_meta``
+        contract and stays queryable directly.
+
+        Legacy rows are only attributed when ``index_meta`` records both the
+        model and the width; otherwise they cannot be trusted to belong to a
+        space and are dropped for reindex. The table is rebuilt because
+        SQLite cannot add NOT NULL columns to a populated table.
+        """
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(embeddings)")}
+        if {"embedding_model", "embedding_dim"} <= columns:
+            return
+
+        stored_model = self._read_meta(conn, "embedding_model")
+        stored_dim = self._read_meta(conn, "embedding_dim")
+        legacy_count = conn.execute("SELECT COUNT(*) FROM embeddings").fetchone()[0]
+
+        backfill_dim: int | None = None
+        if stored_model and stored_dim is not None:
+            try:
+                parsed_dim = int(stored_dim)
+            except TypeError, ValueError:
+                parsed_dim = 0
+            if parsed_dim > 0:
+                backfill_dim = parsed_dim
+
+        if legacy_count and backfill_dim is None:
+            logger.warning(
+                "Semantic index has %d legacy chunks without a recorded "
+                "embedding space; dropping them for reindex",
+                legacy_count,
+            )
+            conn.execute("DELETE FROM embeddings")
+            conn.execute("DELETE FROM file_tracking")
+
+        conn.execute("DROP TABLE IF EXISTS embeddings_migrated")
+        conn.execute("""
+            CREATE TABLE embeddings_migrated (
+                chunk_id TEXT PRIMARY KEY,
+                file_path TEXT NOT NULL,
+                content TEXT NOT NULL,
+                embedding BLOB NOT NULL,
+                created_at TEXT NOT NULL,
+                file_hash TEXT NOT NULL,
+                start_line INTEGER NOT NULL,
+                end_line INTEGER NOT NULL,
+                file_type TEXT NOT NULL,
+                embedding_model TEXT NOT NULL,
+                embedding_dim INTEGER NOT NULL
+            )
+        """)
+        if backfill_dim is not None:
+            conn.execute(
+                """
+                INSERT INTO embeddings_migrated
+                (chunk_id, file_path, content, embedding, created_at,
+                 file_hash, start_line, end_line, file_type,
+                 embedding_model, embedding_dim)
+                SELECT chunk_id, file_path, content, embedding, created_at,
+                       file_hash, start_line, end_line, file_type, ?, ?
+                FROM embeddings
+                """,
+                (stored_model, backfill_dim),
+            )
+        conn.execute("DROP TABLE embeddings")
+        conn.execute("ALTER TABLE embeddings_migrated RENAME TO embeddings")
+
+        if legacy_count and backfill_dim is not None:
+            logger.info(
+                "Migrated %d semantic index chunks to embedding space %s/%d",
+                legacy_count,
+                stored_model,
+                backfill_dim,
+            )
 
     def _reconcile_index_contract(self, conn: sqlite3.Connection) -> None:
         """Record the index width/model and rebuild on mismatch.
@@ -147,6 +237,31 @@ class VectorStore:
         if mismatch:
             self._write_meta(conn, "embedding_dim", target_dim)
             self._write_meta(conn, "embedding_model", target_model)
+
+    def _active_space(self) -> tuple[str, int]:
+        return self.config.embedding_model, self.config.embedding_dimension
+
+    def _validate_embedding_space(
+        self,
+        *,
+        chunk_id: str,
+        file_path: str,
+        embedding_model: str | None,
+        embedding_dim: int | None,
+    ) -> None:
+        expected_model, expected_dim = self._active_space()
+        try:
+            stored_dim = int(embedding_dim) if embedding_dim is not None else None
+        except TypeError, ValueError:
+            stored_dim = None
+        if embedding_model != expected_model or stored_dim != expected_dim:
+            msg = (
+                f"Embedding space mismatch for chunk {chunk_id!r} "
+                f"({file_path}): stored model={embedding_model!r} "
+                f"dim={embedding_dim!r}, expected model={expected_model!r} "
+                f"dim={expected_dim}. The semantic index must be reindexed."
+            )
+            raise EmbeddingSpaceMismatchError(msg)
 
     @contextmanager
     def _get_connection(self) -> t.Generator[sqlite3.Connection]:
@@ -342,12 +457,19 @@ class VectorStore:
         with self._get_connection() as conn:
             cursor = conn.execute(
                 """SELECT chunk_id, file_path, content, embedding, created_at,
-                          file_hash, start_line, end_line, file_type
+                          file_hash, start_line, end_line, file_type,
+                          embedding_model, embedding_dim
                    FROM embeddings WHERE file_path = ?""",
                 (str(file_path),),
             )
 
             for row in cursor.fetchall():
+                self._validate_embedding_space(
+                    chunk_id=row["chunk_id"],
+                    file_path=row["file_path"],
+                    embedding_model=row["embedding_model"],
+                    embedding_dim=row["embedding_dim"],
+                )
                 embedding_data = json.loads(row["embedding"])
 
                 embedding = EmbeddingVector(
@@ -374,13 +496,15 @@ class VectorStore:
             for file_path in file_paths:
                 conn.execute("DELETE FROM embeddings WHERE file_path = ?", (file_path,))
 
+            embedding_model, embedding_dim = self._active_space()
             for embedding in embeddings:
                 conn.execute(
                     """
                     INSERT INTO embeddings
                     (chunk_id, file_path, content, embedding, created_at,
-                     file_hash, start_line, end_line, file_type)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     file_hash, start_line, end_line, file_type,
+                     embedding_model, embedding_dim)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                     (
                         embedding.chunk_id,
@@ -392,6 +516,8 @@ class VectorStore:
                         embedding.start_line,
                         embedding.end_line,
                         embedding.file_type,
+                        embedding_model,
+                        embedding_dim,
                     ),
                 )
 
@@ -423,6 +549,14 @@ class VectorStore:
 
         if not embeddings_data:
             return []
+
+        for data in embeddings_data:
+            self._validate_embedding_space(
+                chunk_id=data["chunk_id"],
+                file_path=data["file_path"],
+                embedding_model=data.get("embedding_model"),
+                embedding_dim=data.get("embedding_dim"),
+            )
 
         similarities = self.embedding_service.calculate_similarities_batch(
             query_embedding,
@@ -484,7 +618,8 @@ class VectorStore:
                 placeholders = ", ".join("?" * len(normalized_types))
 
                 query_template = (
-                    "SELECT chunk_id, file_path, content, embedding, start_line, end_line, file_type "
+                    "SELECT chunk_id, file_path, content, embedding, start_line, "
+                    "end_line, file_type, embedding_model, embedding_dim "
                     "FROM embeddings WHERE "
                     "(CASE WHEN file_type LIKE '.%' THEN LOWER(file_type) "
                     "ELSE '.' || LOWER(file_type) END) IN ({})"
@@ -493,11 +628,18 @@ class VectorStore:
                 cursor = conn.execute(query_sql, normalized_types)
             else:
                 cursor = conn.execute("""
-                    SELECT chunk_id, file_path, content, embedding, start_line, end_line, file_type
+                    SELECT chunk_id, file_path, content, embedding, start_line,
+                           end_line, file_type, embedding_model, embedding_dim
                     FROM embeddings
                 """)
 
             for row in cursor.fetchall():
+                self._validate_embedding_space(
+                    chunk_id=row["chunk_id"],
+                    file_path=row["file_path"],
+                    embedding_model=row["embedding_model"],
+                    embedding_dim=row["embedding_dim"],
+                )
                 data = {
                     "chunk_id": row["chunk_id"],
                     "file_path": row["file_path"],
@@ -506,6 +648,8 @@ class VectorStore:
                     "start_line": row["start_line"],
                     "end_line": row["end_line"],
                     "file_type": row["file_type"],
+                    "embedding_model": row["embedding_model"],
+                    "embedding_dim": row["embedding_dim"],
                 }
                 embeddings_data.append(data)
 
