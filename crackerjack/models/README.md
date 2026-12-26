@@ -83,7 +83,7 @@ The models package provides the foundational data structures and protocol-based 
 - settings integration
 - Environment-specific overrides
 
-**config_adapter.py** - Configuration adapters:
+**config_source.py** - Configuration source:
 
 - Bridges between different configuration formats
 - Legacy config migration support

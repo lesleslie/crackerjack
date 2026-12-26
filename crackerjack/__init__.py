@@ -63,7 +63,7 @@ from importlib.metadata import version
 # Lazily-loaded submodules. Keeping these out of the eager import chain means
 # that ``import crackerjack.core.timeout_manager`` (or any other submodule)
 # does NOT trigger ``crackerjack.api`` -> ``crackerjack.models.protocols`` ->
-# ``crackerjack.config.mcp_settings_adapter`` -> ``mcp_common`` -> ``fastmcp``
+# ``crackerjack.config.mcp_settings`` -> ``mcp_common`` -> ``fastmcp``
 # -> ``mcp.types``. That chain can fail when the test runner's ``sys.path``
 # shim shadows the real ``mcp`` package (e.g.
 # ``tests/unit/test_adapter_observability.py`` inserts the ``crackerjack/``

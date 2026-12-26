@@ -68,7 +68,7 @@ def register_services() -> None:
 # during collection. Keep this attribute lazy so importing any submodule of
 # ``crackerjack.config`` does not fail at module load.
 _LAZY_EXPORTS: dict[str, str] = {
-    "CrackerjackMCPSettings": "crackerjack.config.mcp_settings_adapter",
+    "CrackerjackMCPSettings": "crackerjack.config.mcp_settings",
 }
 
 
