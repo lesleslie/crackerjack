@@ -23,7 +23,7 @@ Successfully implemented a comprehensive admin shell for Crackerjack with sessio
    - Package initialization for shell module
    - Exports `CrackerjackShell`
 
-2. **`/Users/les/Projects/crackerjack/crackerjack/shell/adapter.py`** (468 lines)
+2. **`/Users/les/Projects/crackerjack/crackerjack/shell/component.py`** (468 lines)
 
    - `CrackerjackShell` class extending `oneiric.shell.AdminShell`
    - Quality management helpers (crack, test, lint, scan, format_code, typecheck)
@@ -35,7 +35,7 @@ Successfully implemented a comprehensive admin shell for Crackerjack with sessio
 
    - Test package initialization
 
-4. **`/Users/les/Projects/crackerjack/tests/unit/shell/test_adapter.py`** (171 lines)
+4. **`/Users/les/Projects/crackerjack/tests/unit/shell/test_component.py`** (171 lines)
 
    - 10 unit tests (all passing)
    - 2 integration tests (marked with `@pytest.mark.integration`)
@@ -166,7 +166,7 @@ Crackerjack> exit()            # Exit (emits session end)
 
 ```bash
 cd /Users/les/Projects/crackerjack
-pytest tests/unit/shell/test_adapter.py::TestCrackerjackShell -v
+pytest tests/unit/shell/test_component.py::TestCrackerjackShell -v
 ```
 
 **Tests**:
@@ -186,7 +186,7 @@ pytest tests/unit/shell/test_adapter.py::TestCrackerjackShell -v
 
 ```bash
 # Run integration tests (requires actual tools)
-pytest tests/unit/shell/test_adapter.py::TestCrackerjackShellIntegration -v
+pytest tests/unit/shell/test_component.py::TestCrackerjackShellIntegration -v
 ```
 
 ## Dependencies

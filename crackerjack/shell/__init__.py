@@ -1,3 +1,3 @@
-from .adapter import CrackerjackShell
+from .component import CrackerjackShell
 
 __all__ = ["CrackerjackShell"]

@@ -1,4 +1,4 @@
-"""Tests for Crackerjack admin shell adapter."""
+"""Tests for Crackerjack admin shell component."""
 
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch

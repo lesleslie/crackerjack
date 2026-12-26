@@ -100,7 +100,7 @@ oneiric.shell.AdminShell
 
 ### Key Components
 
-1. **Adapter** (`crackerjack/shell/adapter.py`)
+1. **Component** (`crackerjack/shell/component.py`)
 
    - Extends `AdminShell` with quality management features
    - Implements session tracking via Session-Buddy MCP
@@ -182,7 +182,7 @@ pytest --cov=crackerjack.shell tests/unit/shell/
 
 To add a new helper function:
 
-1. Add the function to `_add_crackerjack_namespace()` in `adapter.py`:
+1. Add the function to `_add_crackerjack_namespace()` in `component.py`:
 
 ```python
 def _add_crackerjack_namespace(self) -> None:

@@ -333,13 +333,13 @@ fixable = [
 #   - tools/* CLI wrappers that must degrade gracefully on any parse/runtime error
 #   - utils/error_handling.py (the whole purpose of the module)
 #   - adapters/* resilience layers (timeouts, fallbacks)
-#   - shell/adapter.py subprocess plumbing
+#   - shell/component.py subprocess plumbing
 #
 # TRY401 (verbose-log-message) — `logger.exception("msg: %s", e)` is the
 # preferred style in this codebase; ruff's auto-replace would lose stack info.
 #
 # PLW1510 (subprocess-run-without-check) — exit codes are inspected by
-# the calling code in shell/adapter.py; `check=False` is intentional.
+# the calling code in shell/component.py; `check=False` is intentional.
 #
 # ASYNC220/221 — subprocess calls in async fns are wrapped with
 # `asyncio.to_thread` or `loop.run_in_executor` upstream; ruff cannot see
@@ -370,7 +370,7 @@ fixable = [
     "S110",
     "RUF012",
 ]
-"crackerjack/shell/adapter.py" = [
+"crackerjack/shell/component.py" = [
     "BLE001",
     "TRY401",
     "PLW1510",

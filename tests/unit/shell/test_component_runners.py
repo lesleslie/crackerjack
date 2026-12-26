@@ -54,7 +54,7 @@ class TestRunTests:
             returncode=0,
             stdout=f"collected 42 items\n\n{passed_line}\n",
         )
-        with patch("crackerjack.shell.adapter.subprocess.run", return_value=result) as run:
+        with patch("crackerjack.shell.component.subprocess.run", return_value=result) as run:
             await shell._run_tests()
 
         run.assert_called_once()
@@ -71,7 +71,7 @@ class TestRunTests:
     @pytest.mark.asyncio
     async def test_run_tests_failed_raises(self, shell: CrackerjackShell) -> None:
         result = _completed_process(returncode=1, stdout="1 failed")
-        with patch("crackerjack.shell.adapter.subprocess.run", return_value=result):
+        with patch("crackerjack.shell.component.subprocess.run", return_value=result):
             with pytest.raises(subprocess.CalledProcessError) as exc:
                 await shell._run_tests()
         assert exc.value.returncode == 1
@@ -82,7 +82,7 @@ class TestRunTests:
             returncode=0,
             stdout="FAILED tests/test_x.py::test_y - assert error",
         )
-        with patch("crackerjack.shell.adapter.subprocess.run", return_value=result):
+        with patch("crackerjack.shell.component.subprocess.run", return_value=result):
             await shell._run_tests()
 
     @pytest.mark.asyncio
@@ -91,13 +91,13 @@ class TestRunTests:
             returncode=0,
             stdout="ERROR tests/test_x.py - setup failed",
         )
-        with patch("crackerjack.shell.adapter.subprocess.run", return_value=result):
+        with patch("crackerjack.shell.component.subprocess.run", return_value=result):
             await shell._run_tests()
 
     @pytest.mark.asyncio
     async def test_run_tests_blank_stdout(self, shell: CrackerjackShell) -> None:
         result = _completed_process(returncode=0, stdout="")
-        with patch("crackerjack.shell.adapter.subprocess.run", return_value=result):
+        with patch("crackerjack.shell.component.subprocess.run", return_value=result):
             await shell._run_tests()
 
 
@@ -105,7 +105,7 @@ class TestRunLint:
     @pytest.mark.asyncio
     async def test_run_lint_success(self, shell: CrackerjackShell) -> None:
         success = _completed_process(returncode=0, stdout="All checks passed!")
-        with patch("crackerjack.shell.adapter.subprocess.run", return_value=success) as run:
+        with patch("crackerjack.shell.component.subprocess.run", return_value=success) as run:
             await shell._run_lint()
 
         # Two subprocess invocations: ruff check and ruff format --check
@@ -118,7 +118,7 @@ class TestRunLint:
     @pytest.mark.asyncio
     async def test_run_lint_raises_on_check_failure(self, shell: CrackerjackShell) -> None:
         failed_check = _completed_process(returncode=1, stdout="lint errors found")
-        with patch("crackerjack.shell.adapter.subprocess.run", return_value=failed_check):
+        with patch("crackerjack.shell.component.subprocess.run", return_value=failed_check):
             with pytest.raises(subprocess.CalledProcessError) as exc:
                 await shell._run_lint()
         assert exc.value.returncode == 1
@@ -128,7 +128,7 @@ class TestRunLint:
         success_check = _completed_process(returncode=0, stdout="")
         failed_format = _completed_process(returncode=2, stdout="would reformat 3 files")
         with patch(
-            "crackerjack.shell.adapter.subprocess.run",
+            "crackerjack.shell.component.subprocess.run",
             side_effect=[success_check, failed_format],
         ):
             with pytest.raises(subprocess.CalledProcessError) as exc:
@@ -140,7 +140,7 @@ class TestRunScan:
     @pytest.mark.asyncio
     async def test_run_scan_success(self, shell: CrackerjackShell) -> None:
         result = _completed_process(returncode=0, stdout="No issues identified.")
-        with patch("crackerjack.shell.adapter.subprocess.run", return_value=result) as run:
+        with patch("crackerjack.shell.component.subprocess.run", return_value=result) as run:
             await shell._run_scan()
 
         run.assert_called_once()
@@ -149,7 +149,7 @@ class TestRunScan:
     @pytest.mark.asyncio
     async def test_run_scan_raises_on_findings(self, shell: CrackerjackShell) -> None:
         result = _completed_process(returncode=1, stdout="Total: 3 issues")
-        with patch("crackerjack.shell.adapter.subprocess.run", return_value=result):
+        with patch("crackerjack.shell.component.subprocess.run", return_value=result):
             with pytest.raises(subprocess.CalledProcessError) as exc:
                 await shell._run_scan()
         assert exc.value.returncode == 1
@@ -161,7 +161,7 @@ class TestRunFormat:
         ok_format = _completed_process(returncode=0, stdout="")
         ok_fix = _completed_process(returncode=0, stdout="All fixes applied")
         with patch(
-            "crackerjack.shell.adapter.subprocess.run",
+            "crackerjack.shell.component.subprocess.run",
             side_effect=[ok_format, ok_fix],
         ) as run:
             await shell._run_format()
@@ -175,7 +175,7 @@ class TestRunFormat:
     @pytest.mark.asyncio
     async def test_run_format_raises_when_format_fails(self, shell: CrackerjackShell) -> None:
         bad_format = _completed_process(returncode=3, stdout="format error")
-        with patch("crackerjack.shell.adapter.subprocess.run", return_value=bad_format):
+        with patch("crackerjack.shell.component.subprocess.run", return_value=bad_format):
             with pytest.raises(subprocess.CalledProcessError) as exc:
                 await shell._run_format()
         assert exc.value.returncode == 3
@@ -185,7 +185,7 @@ class TestRunFormat:
         ok_format = _completed_process(returncode=0, stdout="")
         fix_partial = _completed_process(returncode=1, stdout="3 issues unfixable")
         with patch(
-            "crackerjack.shell.adapter.subprocess.run",
+            "crackerjack.shell.component.subprocess.run",
             side_effect=[ok_format, fix_partial],
         ):
             await shell._run_format()
@@ -195,7 +195,7 @@ class TestRunTypecheck:
     @pytest.mark.asyncio
     async def test_run_typecheck_success(self, shell: CrackerjackShell) -> None:
         result = _completed_process(returncode=0, stdout="Success: no issues found in 5 files")
-        with patch("crackerjack.shell.adapter.subprocess.run", return_value=result) as run:
+        with patch("crackerjack.shell.component.subprocess.run", return_value=result) as run:
             await shell._run_typecheck()
 
         run.assert_called_once()
@@ -204,7 +204,7 @@ class TestRunTypecheck:
     @pytest.mark.asyncio
     async def test_run_typecheck_raises_on_errors(self, shell: CrackerjackShell) -> None:
         result = _completed_process(returncode=1, stdout="error: Name 'x' is not defined")
-        with patch("crackerjack.shell.adapter.subprocess.run", return_value=result):
+        with patch("crackerjack.shell.component.subprocess.run", return_value=result):
             with pytest.raises(subprocess.CalledProcessError) as exc:
                 await shell._run_typecheck()
         assert exc.value.returncode == 1
@@ -212,7 +212,7 @@ class TestRunTypecheck:
     @pytest.mark.asyncio
     async def test_run_typecheck_blank_stdout(self, shell: CrackerjackShell) -> None:
         result = _completed_process(returncode=0, stdout="")
-        with patch("crackerjack.shell.adapter.subprocess.run", return_value=result):
+        with patch("crackerjack.shell.component.subprocess.run", return_value=result):
             await shell._run_typecheck()
 
 
@@ -269,7 +269,7 @@ class TestRunCrack:
     @pytest.mark.asyncio
     async def test_run_crack_all_pass(self, shell: CrackerjackShell) -> None:
         ok = _completed_process(returncode=0, stdout="ok")
-        with patch("crackerjack.shell.adapter.subprocess.run", return_value=ok):
+        with patch("crackerjack.shell.component.subprocess.run", return_value=ok):
             await shell._run_crack()
 
     @pytest.mark.asyncio
@@ -277,7 +277,7 @@ class TestRunCrack:
         ok = _completed_process(returncode=0, stdout="ok")
         fail = _completed_process(returncode=1, stdout="1 failed")
         with patch(
-            "crackerjack.shell.adapter.subprocess.run",
+            "crackerjack.shell.component.subprocess.run",
             side_effect=[ok, ok, fail, ok],
         ):
             await shell._run_crack()
@@ -285,7 +285,7 @@ class TestRunCrack:
     @pytest.mark.asyncio
     async def test_run_crack_all_fail(self, shell: CrackerjackShell) -> None:
         fail = _completed_process(returncode=1, stdout="boom")
-        with patch("crackerjack.shell.adapter.subprocess.run", return_value=fail):
+        with patch("crackerjack.shell.component.subprocess.run", return_value=fail):
             await shell._run_crack()
 
 
@@ -339,7 +339,7 @@ class TestSessionEmission:
 
         shell.session_tracker.emit_session_start = boom
 
-        with caplog.at_level("DEBUG", logger="crackerjack.shell.adapter"):
+        with caplog.at_level("DEBUG", logger="crackerjack.shell.component"):
             await shell._emit_session_start()
 
         assert shell._session_id is None
@@ -355,7 +355,7 @@ class TestSessionEmission:
 
         shell.session_tracker.emit_session_end = boom
 
-        with caplog.at_level("DEBUG", logger="crackerjack.shell.adapter"):
+        with caplog.at_level("DEBUG", logger="crackerjack.shell.component"):
             await shell._emit_session_end()
 
         # Session id is still reset in the finally block
