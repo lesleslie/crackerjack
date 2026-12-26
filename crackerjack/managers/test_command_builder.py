@@ -106,6 +106,7 @@ class TestCommandBuilder:
         self._add_benchmark_options(cmd, options)
         self._add_timeout_options(cmd, options)
         self._add_verbosity_options(cmd, options)
+        self._add_otel_test_span_options(cmd, options)
 
         self._add_test_path(cmd)
 
@@ -511,6 +512,35 @@ class TestCommandBuilder:
                 "--strict-markers",
                 "--strict-config",
             ],
+        )
+
+    def _add_otel_test_span_options(
+        self, cmd: list[str], options: OptionsProtocol
+    ) -> None:
+        """Forward the opt-in pytest OpenTelemetry flags, and only those asked for.
+
+        ``crackerjack.pytest_otel`` is a complete no-op unless pytest itself
+        receives ``--otel-test-spans``, so a run that does not ask for spans
+        carries neither flag and its pytest command is unchanged. The
+        endpoint is forwarded whenever the caller names one; the plugin
+        still ignores it until ``--otel-test-spans`` is passed, so nothing
+        here decides whether spans are emitted.
+        """
+        if getattr(options, "otel_test_spans", False):
+            cmd.append("--otel-test-spans")
+            self._print_otel_test_span_message()
+
+        endpoint = getattr(options, "otel_test_spans_endpoint", None)
+        if isinstance(endpoint, str) and endpoint.strip():
+            cmd.extend(["--otel-test-spans-endpoint", endpoint.strip()])
+
+    def _print_otel_test_span_message(self) -> None:
+        if not self.console:
+            return
+
+        self.console.print(
+            "[cyan]📡 Exporting one OpenTelemetry span per test "
+            "(--otel-test-spans)[/cyan]",
         )
 
     def _add_test_path(self, cmd: list[str]) -> None:

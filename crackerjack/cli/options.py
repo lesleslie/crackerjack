@@ -147,6 +147,8 @@ class Options(BaseModel):
     strip_code: bool | None = None
     run_tests: bool = False
     incremental_tests: bool = True
+    otel_test_spans: bool = False
+    otel_test_spans_endpoint: str | None = None
     fast_hooks_incremental: bool = True
     xcode_tests: bool = False
     xcode_project: str = "App.xcodeproj"
@@ -633,6 +635,23 @@ CLI_OPTIONS = {
             "Only runs tests affected by recent changes."
         ),
     ),
+    "otel_test_spans": typer.Option(
+        False,
+        "--otel-test-spans",
+        help=(
+            "Export one OpenTelemetry span per test over OTLP/HTTP. "
+            "Off by default: forwarded to pytest as --otel-test-spans only "
+            "when passed, so an unflagged run stays inert."
+        ),
+    ),
+    "otel_test_spans_endpoint": typer.Option(
+        None,
+        "--otel-test-spans-endpoint",
+        help=(
+            "OTLP/HTTP endpoint for --otel-test-spans "
+            "(default: the plugin's http://localhost:4318/v1/traces)."
+        ),
+    ),
     "fast_hooks_incremental": typer.Option(
         True,
         "--fast-hooks-incremental/--fast-hooks-full",
@@ -1074,6 +1093,8 @@ def create_options(
     dry_run: bool = False,
     full_release: str | None = None,
     cleanup_pypi: bool = False,
+    otel_test_spans: bool = False,
+    otel_test_spans_endpoint: str | None = None,
 ) -> Options:
     local_vars = locals()
     return Options(**local_vars)
