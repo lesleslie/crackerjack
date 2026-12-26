@@ -10,6 +10,15 @@ blocks_on: []
 
 # Crackerjack EventBridge Publisher Implementation Plan
 
+> **Rename note (2026-12-26, Plan #6 Phase 5.1):** the
+> `crackerjack/core/eventbridge_adapter.py` module named in the steps
+> below was renamed to `crackerjack/core/eventbridge_publisher.py`. The
+> `EventBridgePublisher` class now lives in that module — the module
+> already existed and holds the `publish_test_*` helpers — and
+> `tests/unit/test_eventbridge_adapter.py` merged into
+> `tests/unit/test_eventbridge_publisher.py`. The step text below is the
+> original record of the implementation and is left as written.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add a Crackerjack-side publisher that adapts the existing `broadcast_test_*` WebSocket methods into the canonical Oneiric `EventEnvelope` (msgspec) and emits them through Oneiric EventBridge so the Mahavishnu Bodai subscriber (Phase 6A) surfaces `[crackerjack] test.started/completed/failed` alongside the existing `[mahavishnu]` and (eventually) `[akosha]` lines.
@@ -1549,7 +1558,7 @@ ______________________________________________________________________
 
 - **Triggered from:** `PhaseCoordinator.run_hooks_phase / run_fast_hooks_only / run_snob_tests_phase / run_comprehensive_hooks_only` (Task 5) AND `publish_to_eventbridge` MCP tool (Task 6).
 - **Returns to / updates:** None directly. Envelopes flow into Oneiric EventBridge → Mahavishnu Bodai subscriber → `~/.mahavishnu/bodai-event-queue.json` → Claude Code `/bodai-status` and PostToolUse hook.
-- **Demonstrable by:** Run `pytest tests/unit/test_eventbridge_publisher.py tests/unit/test_eventbridge_adapter.py tests/integration/test_eventbridge_e2e.py -v` from Crackerjack; all 23 tests pass (2 adapter + 17 publisher unit + 4 integration). Plus a manual smoke test invoking `publish_test_started` from a Python REPL.
+- **Demonstrable by:** Run `pytest tests/unit/test_eventbridge_publisher.py tests/core/test_eventbridge_publisher.py tests/integration/test_eventbridge_e2e.py -v` from Crackerjack; all 28 tests pass (20 publisher unit — including the `EventBridgePublisher` bridge round-trip — + 4 core + 4 integration). Plus a manual smoke test invoking `publish_test_started` from a Python REPL.
 - **Rollback signal:** None — the publisher is non-destructive. Disable by passing `event_publisher=None` at `PhaseCoordinator` construction (the default), or set `eventbridge.enabled=false` in settings (the YAML toggle is checked by future wiring, not by this plan).
 - **Observability added:** `crackerjack.publisher` logger emits WARNING-or-higher records on publish failure (test introspection via `caplog`).
 

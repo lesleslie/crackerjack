@@ -23,8 +23,8 @@ from oneiric.core.resolution import Resolver
 from oneiric.domains.events import EventBridge
 from oneiric.runtime.events import EventEnvelope, EventHandler, HandlerResult
 
-from crackerjack.core.eventbridge_adapter import EventBridgePublisher
 from crackerjack.core.eventbridge_publisher import (
+    EventBridgePublisher,
     publish_test_completed,
     publish_test_failed,
     publish_test_started,

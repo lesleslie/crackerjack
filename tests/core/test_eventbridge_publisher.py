@@ -1,4 +1,4 @@
-"""Tests for ``crackerjack.core.eventbridge_adapter``.
+"""Tests for ``crackerjack.core.eventbridge_publisher``.
 
 Covers the lightweight ``EventBridgePublisher`` async wrapper around a
 ``oneiric.runtime.events.EventEnvelope`` producer. The publisher
@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock
 import pytest
 from oneiric.runtime.events import EventEnvelope
 
-from crackerjack.core.eventbridge_adapter import EventBridgePublisher
+from crackerjack.core.eventbridge_publisher import EventBridgePublisher
 
 
 def _make_envelope(

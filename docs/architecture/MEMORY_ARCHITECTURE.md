@@ -1039,7 +1039,7 @@ Returns `{"status": "published"}` (or `{"status": "no_publisher", "warning": "..
 publisher is set in `crackerjack/mcp/server_core.py:262-265` from
 `CrackerjackSettings.eventbridge`; the EventBridge envelopes carry
 `headers.source="crackerjack"` and `headers.version="1.0.0"`
-(`crackerjack/core/eventbridge_publisher.py:13-14`).
+(`crackerjack/core/eventbridge_publisher.py:27-28`).
 
 ______________________________________________________________________
 
@@ -1444,8 +1444,8 @@ ______________________________________________________________________
 - `tests/unit/core/test_workflow_pipeline_eventbridge_wiring.py` — `WorkflowPipeline._wire_event_publisher` opt-in behavior (the production wiring test).
 - `tests/unit/core/test_eventbridge_resolver.py` — `resolve_event_publisher` settings + bridge resolution.
 - `tests/unit/config/test_eventbridge_settings.py` — `EventBridgeSettings` defaults (the `enabled=False` / `dry_run=True` defaults).
-- `tests/unit/test_eventbridge_publisher.py` — `publish_test_started` / `completed` / `failed` round-trip + envelope shape.
-- `tests/unit/test_eventbridge_adapter.py` — `EventBridgeAdapter` round-trip.
+- `tests/unit/test_eventbridge_publisher.py` — `publish_test_started` / `completed` / `failed` round-trip + envelope shape, plus the `EventBridgePublisher` bridge round-trip.
+- `tests/core/test_eventbridge_publisher.py` — `EventBridgePublisher` forwarding to `bridge.emit`.
 - `tests/mcp_test_helpers/tools/test_pycharm_tools.py` — Documents the `not_implemented` status of `crackerjack_get_symbol_info` and `crackerjack_find_usages` (see [Contract 5.9](#contract-59--crackerjack-pycharm-symbol_info-and-crackerjack_find_usages-tools-are-stubs)).
 - `tests/mcp_test_helpers/tools/test_semantic_tools.py` — Documents the `Path`-serialization bug in `crackerjack_index_file_semantic` and `crackerjack_remove_file_from_semantic_index` (the tests pin the bug; the success path leaks into the exception branch).
 - `tests/mcp_test_helpers/tools/test_execution_tools.py` — `execute_crackerjack` + `smart_error_analysis` + `init_crackerjack` + `crackerjack_suggest_agents` (uses `get_context`; `init_crackerjack` is the constructor that fails gracefully).

@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from crackerjack.config import CrackerjackSettings
-from crackerjack.core.eventbridge_adapter import EventBridgePublisher
+from crackerjack.core.eventbridge_publisher import EventBridgePublisher
 
 
 def resolve_event_publisher(

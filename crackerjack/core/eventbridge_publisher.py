@@ -1,3 +1,17 @@
+"""Crackerjack's EventBridge publishing surface.
+
+Two roles live here:
+
+- :class:`EventBridgePublisher` -- the transport publisher. It translates
+  ``publish(envelope)`` (the API the lifecycle helpers below expect) into
+  ``EventBridge.emit(topic, payload, headers)`` (the API Oneiric's
+  EventBridge exposes).
+- ``publish_test_started`` / ``publish_test_completed`` /
+  ``publish_test_failed`` -- the test-lifecycle helpers. Each builds a
+  canonical Oneiric ``EventEnvelope`` and dispatches it through an
+  injected publisher; they never raise.
+"""
+
 from __future__ import annotations
 
 import inspect
@@ -16,6 +30,26 @@ EVENT_VERSION = "1.0.0"
 TOPIC_TEST_STARTED = "test.started"
 TOPIC_TEST_COMPLETED = "test.completed"
 TOPIC_TEST_FAILED = "test.failed"
+
+
+class EventBridgePublisher:
+    """Publish envelopes through a Oneiric ``EventBridge``.
+
+    Args:
+        bridge: An instance of Oneiric's ``EventBridge`` (duck-typed;
+            the only attribute accessed is ``emit``).
+    """
+
+    def __init__(self, bridge: Any) -> None:
+        self._bridge = bridge
+
+    async def publish(self, envelope: EventEnvelope) -> None:
+        """Forward ``envelope`` to ``bridge.emit(topic, payload, headers)``."""
+        await self._bridge.emit(
+            envelope.topic,
+            envelope.payload,
+            envelope.headers,
+        )
 
 
 def _make_envelope(topic: str, source: str, payload: dict[str, Any]) -> EventEnvelope:
@@ -137,6 +171,7 @@ __all__ = [
     "TOPIC_TEST_COMPLETED",
     "TOPIC_TEST_FAILED",
     "TOPIC_TEST_STARTED",
+    "EventBridgePublisher",
     "_make_envelope",
     "publish_test_completed",
     "publish_test_failed",

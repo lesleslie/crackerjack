@@ -11,7 +11,7 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock
 
 from crackerjack.config import CrackerjackSettings, EventBridgeSettings
-from crackerjack.core.eventbridge_adapter import EventBridgePublisher
+from crackerjack.core.eventbridge_publisher import EventBridgePublisher
 from crackerjack.core.workflow_orchestrator import WorkflowPipeline
 
 

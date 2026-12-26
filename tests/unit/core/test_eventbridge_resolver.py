@@ -16,7 +16,7 @@ import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
 from crackerjack.config import CrackerjackSettings, EventBridgeSettings
-from crackerjack.core.eventbridge_adapter import EventBridgePublisher
+from crackerjack.core.eventbridge_publisher import EventBridgePublisher
 from crackerjack.core.eventbridge_resolver import resolve_event_publisher
 from oneiric.runtime.events import EventEnvelope
 

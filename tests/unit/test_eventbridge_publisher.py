@@ -3,6 +3,9 @@
 Mirrors the test pattern from
 ``mahavishnu/tests/unit/test_mahavishnu_publisher.py`` — same shape,
 same envelope-shape assertions, same never-raises guarantee.
+
+Also covers ``EventBridgePublisher`` — the transport publisher that
+forwards an envelope to ``bridge.emit(topic, payload, headers)``.
 """
 from __future__ import annotations
 
@@ -11,7 +14,7 @@ import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 from oneiric.runtime.events import EventEnvelope
@@ -21,6 +24,7 @@ from crackerjack.core.eventbridge_publisher import (
     SOURCE,
     TOPIC_TEST_COMPLETED,
     TOPIC_TEST_STARTED,
+    EventBridgePublisher,
     _make_envelope,
     publish_test_completed,
     publish_test_failed,
@@ -301,3 +305,23 @@ async def test_event_id_is_valid_uuid4_format() -> None:
     assert isinstance(event_id, str) and event_id
     parsed = uuid.UUID(event_id)
     assert parsed.version == 4, "event_id must be UUID4 (random)"
+
+
+async def test_publisher_publish_calls_emit_with_envelope_fields() -> None:
+    """publish() unpacks the envelope and forwards to bridge.emit()."""
+    bridge = MagicMock()
+    bridge.emit = AsyncMock()
+    publisher = EventBridgePublisher(bridge)
+    envelope = EventEnvelope(
+        topic="test.started",
+        payload={"run_id": "r", "total_tests": 5},
+        headers={"source": "crackerjack", "event_id": "abc-123"},
+    )
+
+    await publisher.publish(envelope)
+
+    bridge.emit.assert_awaited_once_with(
+        "test.started",
+        {"run_id": "r", "total_tests": 5},
+        {"source": "crackerjack", "event_id": "abc-123"},
+    )
