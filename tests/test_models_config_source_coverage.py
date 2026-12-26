@@ -3,7 +3,7 @@ from unittest.mock import Mock
 import pytest
 
 from crackerjack.models.config import WorkflowOptions
-from crackerjack.models.config_adapter import OptionsAdapter
+from crackerjack.models.config_source import OptionsAdapter
 from crackerjack.models.protocols import OptionsProtocol
 
 

@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 import typer
 from rich.console import Console
 
-from crackerjack.config.mcp_settings_adapter import CrackerjackMCPSettings
+from crackerjack.config.mcp_settings import CrackerjackMCPSettings
 
 console = Console()
 

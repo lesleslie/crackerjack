@@ -7,7 +7,7 @@ import time
 
 from mcp_common.cli.health import RuntimeHealthSnapshot as MCPRuntimeHealthSnapshot
 
-from crackerjack.config.mcp_settings_adapter import CrackerjackMCPSettings
+from crackerjack.config.mcp_settings import CrackerjackMCPSettings
 from crackerjack.models.protocols import ConsoleInterface
 from crackerjack.runtime import (
     read_runtime_health,

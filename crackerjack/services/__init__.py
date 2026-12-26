@@ -6,7 +6,7 @@ import typing as t
 # chain means that ``import crackerjack.services.connection_pool`` (or any
 # other submodule) does NOT trigger imports of every other submodule — some of
 # which import ``crackerjack.models.protocols`` and ultimately reach
-# ``crackerjack.config.mcp_settings_adapter`` -> ``mcp_common`` -> ``fastmcp``
+# ``crackerjack.config.mcp_settings`` -> ``mcp_common`` -> ``fastmcp``
 # -> ``mcp.types``. That chain can fail when the test runner's ``sys.path``
 # shim shadows the real ``mcp`` package (e.g.
 # ``tests/unit/test_adapter_observability.py`` inserts the ``crackerjack/``

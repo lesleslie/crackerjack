@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
-from crackerjack.utils.sqlite_adapters import register_default_adapters
+from crackerjack.utils.sqlite_store import register_default_adapters
 
 # This service writes ``datetime`` objects straight into sqlite, which
 # used sqlite3's default datetime adapter -- deprecated in Python 3.12
