@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,8 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
 DEFAULT_OPENAI_API_KEY_ENV = "OPENAI_API_KEY"
+SECRETS_ENV_PATH = Path.home() / ".config" / "secrets.env"
+_SECRET_ASSIGNMENT = re.compile(r"^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
 DEFAULT_LOCAL_BASE_URL = "http://localhost:8081"
 LOCAL_BASE_URL_ENV = "LLAMA_SERVER_URL"
 EMBEDDING_TIMEOUT_SECONDS = 60.0
@@ -106,6 +109,39 @@ def local_leg_base_url() -> str:
     return (raw or DEFAULT_LOCAL_BASE_URL).rstrip("/")
 
 
+def _secret_from_store(name: str) -> str | None:
+    """Read one named key from the operator's ``~/.config/secrets.env``.
+
+    A launchd-spawned MCP server inherits no interactive environment, so
+    the credential has to come from the operator store when it is not
+    already in the process environment. Only the named key is read.
+    """
+    try:
+        lines = SECRETS_ENV_PATH.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        match = _SECRET_ASSIGNMENT.match(stripped)
+        if match is None or match.group(1) != name:
+            continue
+        value = match.group(2).strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        return value or None
+    return None
+
+
+def resolve_openai_api_key(api_key_env: str) -> str:
+    """Return the configured key: process environment first, then the store."""
+    value = os.getenv(api_key_env, "").strip()
+    if value:
+        return value
+    return (_secret_from_store(api_key_env) or "").strip()
+
+
 class EmbeddingService:
     def __init__(self, config: SemanticConfig) -> None:
         self.config = config
@@ -122,7 +158,7 @@ class EmbeddingService:
 
     def _openai_credentials(self) -> tuple[str, str] | None:
         base_url, api_key_env = resolve_openai_leg()
-        api_key = os.getenv(api_key_env, "").strip()
+        api_key = resolve_openai_api_key(api_key_env)
         if not api_key:
             return None
         return base_url, api_key

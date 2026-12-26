@@ -60,6 +60,11 @@ def _isolate_environment(
     monkeypatch.delenv("LLAMA_SERVER_URL", raising=False)
     monkeypatch.setattr(
         embeddings_module,
+        "SECRETS_ENV_PATH",
+        Path("/nonexistent/crackerjack-test-secrets.env"),
+    )
+    monkeypatch.setattr(
+        embeddings_module,
         "resolve_openai_leg",
         lambda: ("https://api.openai.com/v1", "OPENAI_API_KEY"),
     )
@@ -218,6 +223,26 @@ class TestOpenAILeg:
         assert service.is_model_available() is False
         with pytest.raises(RuntimeError, match="No embedding leg available"):
             service.generate_embedding("hello")
+
+    def test_key_fallback_reads_operator_secrets_store(
+        self,
+        config: SemanticConfig,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        store = tmp_path / "secrets.env"
+        store.write_text(
+            "# operator store\nexport OPENAI_API_KEY='sk-store'\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(embeddings_module, "SECRETS_ENV_PATH", store)
+        calls = _capture_openai_post(monkeypatch)
+        service = _service(config)
+
+        service.generate_embedding("hello")
+
+        assert len(calls) == 1
+        assert calls[0]["headers"]["Authorization"] == "Bearer sk-store"
 
     def test_openai_backend_does_not_fall_back_to_local(
         self, config: SemanticConfig, monkeypatch: pytest.MonkeyPatch
