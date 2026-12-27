@@ -94,7 +94,9 @@ class FallbackChainCodeFixer(BaseCodeFixer):
     async def _initialize_client(self) -> FallbackChainAdapter:
         llm_settings = _build_llm_settings()
         chain = FallbackChainAdapter.from_settings(llm_settings)
-        logger.info("FallbackChainCodeFixer initialized with oneiric FallbackChainAdapter")
+        logger.info(
+            "FallbackChainCodeFixer initialized with oneiric FallbackChainAdapter"
+        )
         return chain
 
     async def _call_provider_api(

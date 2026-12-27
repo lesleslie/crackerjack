@@ -10,6 +10,22 @@ blocks_on: []
 topic: changelog
 ---
 
+## [0.97.1] - 2026-12-27
+
+### Changed
+
+- deps: Update Oneiric observability imports and adapter names
+- Move adapters package to languages
+
+### Testing
+
+- overseer: Use DeepSeek-Flash instead of deprecated MiniMax-M3
+- Rename language adapter tests after languages move (Plan 6 §5.4)
+
+### Build
+
+- deps: Require Oneiric 0.42.2
+
 ## [0.97.0] - 2026-12-26
 
 ### Added

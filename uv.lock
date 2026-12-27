@@ -4,8 +4,7 @@ requires-python = ">=3.14"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
     "python_full_version >= '3.15' and platform_python_implementation == 'PyPy'",
-    "python_full_version < '3.15' and platform_python_implementation != 'PyPy'",
-    "python_full_version < '3.15' and platform_python_implementation == 'PyPy'",
+    "python_full_version < '3.15'",
 ]
 required-markers = [
     "platform_machine == 'x86_64' and sys_platform == 'darwin'",
@@ -2253,7 +2252,7 @@ wheels = [
 
 [[package]]
 name = "mcp-common"
-version = "0.39.0"
+version = "0.40.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cryptography" },
@@ -2273,9 +2272,9 @@ dependencies = [
     { name = "typer" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ea/16/68fbcf8d1975478f549bf817669ae46e5efe522e95363540dc2ab7b30be9/mcp_common-0.39.0.tar.gz", hash = "sha256:58dd56f1036edbe15328ca3f062ab864af0f147d51436922b1afa938a6aa0825", size = 850157, upload-time = "2026-12-25T14:03:55.619Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0f/2c/5ecc34c35d775729dfc49e89e15cff023ee3c3963f26f30ec4373c74e755/mcp_common-0.40.0.tar.gz", hash = "sha256:699dbd4061d397c76d9399db2012a60f8576f5ad72893a974292298db06ed0ff", size = 841734, upload-time = "2026-12-27T12:51:36.374Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b6/ea/df0acc4ddc9c82147477143fe51913a51b46f525980ee4ea56b06b56cc74/mcp_common-0.39.0-py3-none-any.whl", hash = "sha256:9dda6f4c71284fced061ca14a8832b07dbbd5c17ae40ad0665ec7faa530e68a7", size = 479757, upload-time = "2026-12-25T14:03:54.062Z" },
+    { url = "https://files.pythonhosted.org/packages/98/b1/290f715e1cb58713d77c3a3fc939c61a9be39272f51d7380a8033ac6c79f/mcp_common-0.40.0-py3-none-any.whl", hash = "sha256:40f7d99c67490f3fc625a9ecaef29fa32642d77cced8481a5bbfb4f725f07452", size = 491688, upload-time = "2026-12-27T12:51:34.988Z" },
 ]
 
 [[package]]
@@ -2689,7 +2688,7 @@ wheels = [
 
 [[package]]
 name = "oneiric"
-version = "0.42.2"
+version = "0.42.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aioboto3" },
@@ -2713,9 +2712,9 @@ dependencies = [
     { name = "typer" },
     { name = "watchfiles" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b7/41/cb12f9294cd694ea9ba12899e94541c403807140e634f982a29f80e060cf/oneiric-0.42.2.tar.gz", hash = "sha256:08743aa841530d39c180aa4eb40c5999159991dc9b6a2d9ef8531a1b82969fd8", size = 1408276, upload-time = "2026-12-27T08:08:47.545Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/17/f2/9988018c27a212f177fded8ba3a1814f2fb0a24942710638b43cf319d2c1/oneiric-0.42.3.tar.gz", hash = "sha256:16c8d53d0de5f505105af88089abb824d68a23306e2b74102cbaa996c175af25", size = 1429253, upload-time = "2026-12-27T13:02:13.635Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/38/28/baffc1a0637f170a37e9dad0635c98a45d7dd77db10e7428918a06b62a0a/oneiric-0.42.2-py3-none-any.whl", hash = "sha256:6b9f47e3d972899f2cfe007851c43f15a26c4f5bacc538c5af79f841da764923", size = 565362, upload-time = "2026-12-27T08:08:46.047Z" },
+    { url = "https://files.pythonhosted.org/packages/0e/56/7ca8c42caabe6d350d8a27590454cb8e0a5f33269ad8fc586e40f1c43505/oneiric-0.42.3-py3-none-any.whl", hash = "sha256:0b8922ab67ed5687ff471dda124e877f4bd762ef7e72fdd1cd978fc7c170f92b", size = 576189, upload-time = "2026-12-27T13:02:12.072Z" },
 ]
 
 [[package]]
@@ -4476,11 +4475,11 @@ wheels = [
 
 [[package]]
 name = "types-aiofiles"
-version = "25.1.0.20261107"
+version = "25.1.0.20261220"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/2a/9f/cdf871ea61e1ad03a0753ed5343a2a9f5992aadc30afa5f4ca3e76a879f5/types_aiofiles-25.1.0.20261107.tar.gz", hash = "sha256:c34fd0f3a73ea630e383f5b5a6d3cc309494cfedade22f7b0e83e02fc5f487f1", size = 15115, upload-time = "2026-11-07T07:55:25.412Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/14/1b/433285a9fd13b81326e5f2bb87340a82b31dc23384d6944403dbc5cad0ee/types_aiofiles-25.1.0.20261220.tar.gz", hash = "sha256:fd83171435932ef39dfb771d1d6df510f9f364c0e67da00952c0e4ad88c448fc", size = 15117, upload-time = "2026-12-20T07:18:04.244Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/20/e3/4d3b636b25b4e1f7fb2836e773abe8bc01890c519252eec082906cd5662b/types_aiofiles-25.1.0.20261107-py3-none-any.whl", hash = "sha256:1401114ecf3764eb1c0f6bb175e9ceb8d1741311394dee384d8642f5b3be9b46", size = 14403, upload-time = "2026-11-07T07:55:24.512Z" },
+    { url = "https://files.pythonhosted.org/packages/25/78/a7ed64f1d2587ef54af758212362f17acea1443b96addc311f7d075308f9/types_aiofiles-25.1.0.20261220-py3-none-any.whl", hash = "sha256:6280974a6131148711fbf8eed2c78a5e8a60676258a575cd0c72990d43c45a1b", size = 14401, upload-time = "2026-12-20T07:18:03.155Z" },
 ]
 
 [[package]]
@@ -4494,11 +4493,11 @@ wheels = [
 
 [[package]]
 name = "types-pyyaml"
-version = "6.0.12.20261217"
+version = "6.0.12.20261220"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/9a/37/1e224390143c8abdfba444586e5f393b237aea10ae2811316d02ee108b7d/types_pyyaml-6.0.12.20261217.tar.gz", hash = "sha256:34474947c7dde601b2afef65857add97b9abd5a3f22b84b57202aa5449db892f", size = 19390, upload-time = "2026-12-17T07:51:55.656Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a8/15/2448ba21f33c8a1b1eef7fdc2626dee3064bf46c0d285def28b110db4b8e/types_pyyaml-6.0.12.20261220.tar.gz", hash = "sha256:3b04312cb013424b07765f8ab386cd26b5e2b7f22026afe2ea74e3992726067e", size = 19436, upload-time = "2026-12-20T07:17:30.204Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/94/59/bbfe6fc3205ac9bdd33ccf4814ad076e756aedd603bb9bf3454db4c32cfe/types_pyyaml-6.0.12.20261217-py3-none-any.whl", hash = "sha256:046572601c2bbc19561b8dbc9f9c1fdc3e8c560230f9b36f10c1dcc00e50731d", size = 21488, upload-time = "2026-12-17T07:51:54.898Z" },
+    { url = "https://files.pythonhosted.org/packages/36/78/3c3a46c49bddee9391e86f327088e5a052f188d47f92b5e1b91a7f82ab3f/types_pyyaml-6.0.12.20261220-py3-none-any.whl", hash = "sha256:d64bf06d1c034cfbf3c9abebefdb3df3432511e21703a2225322b1d7f973feee", size = 21498, upload-time = "2026-12-20T07:17:29.359Z" },
 ]
 
 [[package]]

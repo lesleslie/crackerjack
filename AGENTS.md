@@ -15,7 +15,7 @@ It is host-neutral; `CLAUDE.md` is a pointer to this file for Claude Code, and
 Qwen-specific legacy guidance remains in `QWEN.md` until a recorded retirement
 decision says otherwise.
 
-**Current Status: v0.97.0** — the released version of this package.
+**Current Status: v0.97.1** — the released version of this package.
 
 `scripts/stamp_version.py` rewrites that line from `pyproject.toml`, and the
 release audit (`crackerjack/checks/release_audit.py`) checks it. If you
