@@ -15,12 +15,11 @@ from crackerjack.models.semantic_models import SemanticConfig
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
 DEFAULT_OPENAI_API_KEY_ENV = "OPENAI_API_KEY"
 SECRETS_ENV_PATH = Path.home() / ".config" / "secrets.env"
 _SECRET_ASSIGNMENT = re.compile(r"^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
-DEFAULT_LOCAL_BASE_URL = "http://localhost:8081"
 LOCAL_BASE_URL_ENV = "LLAMA_SERVER_URL"
+LOCAL_PROVIDER_NAME = "llama_server"
 EMBEDDING_TIMEOUT_SECONDS = 60.0
 LOCAL_PROBE_TIMEOUT_SECONDS = 2.0
 OPENAI_BATCH_SIZE = 64
@@ -86,27 +85,40 @@ def resolve_openai_leg() -> tuple[str, str]:
         catalogue = load_catalogue()
     except Exception as exc:
         logger.warning(
-            "Could not load Oneiric provider catalogue (%s); using OpenAI defaults",
+            "Could not load Oneiric provider catalogue (%s); OpenAI leg unavailable",
             exc,
         )
-        return DEFAULT_OPENAI_BASE_URL, DEFAULT_OPENAI_API_KEY_ENV
+        return "", DEFAULT_OPENAI_API_KEY_ENV
 
     for provider in catalogue.providers:
         if provider.name == "openai":
-            base_url = provider.base_url or DEFAULT_OPENAI_BASE_URL
+            base_url = (provider.base_url or "").rstrip("/")
             api_key_env = provider.api_key_env or DEFAULT_OPENAI_API_KEY_ENV
-            return base_url.rstrip("/"), api_key_env
+            return base_url, api_key_env
 
     logger.warning(
-        "Oneiric provider catalogue has no 'openai' provider; using OpenAI defaults",
+        "Oneiric provider catalogue has no 'openai' provider; OpenAI leg unavailable",
     )
-    return DEFAULT_OPENAI_BASE_URL, DEFAULT_OPENAI_API_KEY_ENV
+    return "", DEFAULT_OPENAI_API_KEY_ENV
 
 
 def local_leg_base_url() -> str:
     """Return the local llama.cpp base URL (bare root, no ``/v1``)."""
-    raw = os.getenv(LOCAL_BASE_URL_ENV, DEFAULT_LOCAL_BASE_URL).strip()
-    return (raw or DEFAULT_LOCAL_BASE_URL).rstrip("/")
+    override = os.getenv(LOCAL_BASE_URL_ENV, "").strip()
+    if override:
+        return override.rstrip("/")
+    try:
+        from oneiric.routing.catalogue import load_catalogue
+
+        for provider in load_catalogue().providers:
+            if provider.name == LOCAL_PROVIDER_NAME and provider.base_url:
+                return str(provider.base_url).rstrip("/")
+    except Exception as exc:
+        logger.warning(
+            "Could not load Oneiric provider catalogue for local embedding leg (%s)",
+            exc,
+        )
+    return ""
 
 
 def _secret_from_store(name: str) -> str | None:
@@ -159,12 +171,14 @@ class EmbeddingService:
     def _openai_credentials(self) -> tuple[str, str] | None:
         base_url, api_key_env = resolve_openai_leg()
         api_key = resolve_openai_api_key(api_key_env)
-        if not api_key:
+        if not base_url or not api_key:
             return None
         return base_url, api_key
 
     def _local_available(self) -> bool:
         base_url = local_leg_base_url()
+        if not base_url:
+            return False
         try:
             with httpx.Client(timeout=LOCAL_PROBE_TIMEOUT_SECONDS) as client:
                 response = _client_get(client, f"{base_url}/v1/models")
@@ -254,8 +268,8 @@ class EmbeddingService:
             msg = (
                 f"No embedding leg available for backend "
                 f"{self.config.embedding_backend!r}: set "
-                f"{resolve_openai_leg()[1]} for the OpenAI leg or run a local "
-                f"llama.cpp server at {local_leg_base_url()}"
+                f"{resolve_openai_leg()[1]} for the OpenAI leg or "
+                f"{LOCAL_BASE_URL_ENV} for the local llama.cpp leg"
             )
             raise RuntimeError(msg)
 
@@ -311,7 +325,14 @@ class EmbeddingService:
         return vectors
 
     def _embed_local(self, texts: list[str]) -> list[list[float]]:
-        url = f"{local_leg_base_url()}/v1/embeddings"
+        base_url = local_leg_base_url()
+        if not base_url:
+            msg = (
+                "Local embedding leg is not configured: set "
+                f"{LOCAL_BASE_URL_ENV} or declare a {LOCAL_PROVIDER_NAME} provider"
+            )
+            raise RuntimeError(msg)
+        url = f"{base_url}/v1/embeddings"
         payload: dict[str, Any] = {
             "model": self.config.embedding_model,
             "input": texts,

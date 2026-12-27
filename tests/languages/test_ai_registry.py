@@ -6,15 +6,28 @@ Covers: crackerjack/languages/ai/registry.py
 from __future__ import annotations
 
 import pytest
+from oneiric.routing import load_catalogue
 
 from crackerjack.languages.ai.registry import (
     PROVIDER_INFO,
     ProviderID,
     ProviderInfo,
-    get_code_fixer,
     get_provider_info,
     list_providers,
 )
+
+
+def _catalogue_models() -> set[str]:
+    catalogue = load_catalogue()
+    return {
+        model
+        for provider in catalogue.providers
+        for model in provider.models.values()
+    } | {
+        model
+        for provider in catalogue.providers
+        for model in provider.task_routing.values()
+    } | set(catalogue.alias_map.values())
 
 
 class TestProviderID:
@@ -38,13 +51,13 @@ class TestProviderInfo:
         assert info.id == ProviderID.MINIMAX
         assert info.name == "MiniMax"
         assert info.requires_api_key is True
-        assert info.default_model == "MiniMax-M2.7"
+        assert info.default_model in _catalogue_models()
         assert info.cost_tier == "medium"
 
     def test_llama_server_info(self):
         info = PROVIDER_INFO[ProviderID.LLAMA_SERVER]
         assert info.requires_api_key is False
-        assert info.default_model == "qwen3.5"
+        assert info.default_model in _catalogue_models()
         assert info.cost_tier == "free"
 
 
@@ -89,22 +102,6 @@ class TestGetProviderInfo:
             get_provider_info("claude")
         assert "claude" in str(exc_info.value)
         assert "Available" in str(exc_info.value)
-
-
-class TestGetCodeFixer:
-    """Tests for get_code_fixer function."""
-
-    def test_returns_code_fixer_instance(self):
-        fixer = get_code_fixer()
-        from crackerjack.languages.ai.unified import FallbackChainCodeFixer
-
-        assert isinstance(fixer, FallbackChainCodeFixer)
-
-    def test_returns_same_instance_type(self):
-        fixer1 = get_code_fixer()
-        fixer2 = get_code_fixer()
-        # Both should be the same type
-        assert type(fixer1) == type(fixer2)
 
 
 class TestProviderInfoShape:

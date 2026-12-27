@@ -11,7 +11,6 @@ from rich.table import Table
 from crackerjack.config import CrackerjackSettings, load_settings
 from crackerjack.languages.ai.registry import (
     ProviderID,
-    get_code_fixer,
     get_provider_info,
     list_providers,
 )
@@ -34,8 +33,6 @@ class ProviderSelectionCLI:
         if not self._confirm_selection(provider_id):
             self.console.print("[yellow]Selection cancelled.[/yellow]")
             return
-
-        await self._offer_connection_test(provider_id)
 
         self._save_provider_selection(provider_id)
 
@@ -130,35 +127,6 @@ class ProviderSelectionCLI:
             f"[bold]Configure crackerjack to use {info.name}?[/bold]",
             default=True,
         )
-
-    async def _offer_connection_test(self, provider_id: ProviderID) -> None:
-        if not Confirm.ask("[bold]Test connection to provider?[/bold]", default=False):
-            return
-
-        self.console.print("[cyan]Testing connection...[/cyan]")
-
-        try:
-            fixer = get_code_fixer()
-
-            await fixer.init()
-
-            result = await fixer.fix_code_issue(
-                file_path="test.py",
-                issue_description="Test connection",
-                code_context="print('hello')\n",
-                fix_type="test",
-                max_retries=1,
-            )
-
-            if result.get("success"):
-                self.console.print("[green]✓ Connection successful![/green]")
-            else:
-                error = result.get("error", "Unknown error")
-                self.console.print(f"[red]✗ Connection failed: {error}[/red]")
-
-        except Exception as e:
-            self.console.print(f"[red]✗ Connection test failed: {e}[/red]")
-            logger.exception("Connection test failed")
 
     def _save_provider_selection(self, provider_id: ProviderID) -> None:
         settings = load_settings(CrackerjackSettings)

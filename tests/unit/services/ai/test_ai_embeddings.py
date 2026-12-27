@@ -296,6 +296,8 @@ class TestLocalLeg:
     def test_local_narrower_than_target_is_rejected(
         self, config: SemanticConfig, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        monkeypatch.setenv("LLAMA_SERVER_URL", "http://localhost:8081")
+
         def _local_up(*_args: Any, **_kwargs: Any) -> FakeResponse:
             return FakeResponse({"data": []}, status_code=200)
 
@@ -318,6 +320,8 @@ class TestLocalLeg:
     def test_auto_uses_local_when_openai_key_absent(
         self, config: SemanticConfig, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        monkeypatch.setenv("LLAMA_SERVER_URL", "http://localhost:8081")
+
         def _local_up(*_args: Any, **_kwargs: Any) -> FakeResponse:
             return FakeResponse({"data": []}, status_code=200)
 

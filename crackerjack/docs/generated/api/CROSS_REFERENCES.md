@@ -206,22 +206,6 @@ This document shows where API components are used throughout the codebase.
 
 - ConfigCleanupService.rollback_cleanup() parameter
 
-## BaseCodeFixer
-
-**Referenced in:**
-
-- FallbackChainCodeFixer base class
-
-- BaseCodeFixer.__init__() parameter
-
-## BaseCodeFixerSettings
-
-**Referenced in:**
-
-- FallbackChainSettings base class
-
-- BaseCodeFixer.__init__() parameter
-
 ## BaselineModel
 
 **Referenced in:**
@@ -851,12 +835,6 @@ This document shows where API components are used throughout the codebase.
 **Referenced in:**
 
 - ImprovementGenerator.__init__() parameter
-
-## FallbackChainSettings
-
-**Referenced in:**
-
-- FallbackChainCodeFixer.__init__() parameter
 
 ## FileChunkingSettings
 
@@ -3694,7 +3672,6 @@ This document shows where API components are used throughout the codebase.
 
 - ToolProfiler.profile_tool() parameter
 
-- FallbackChainCodeFixer.__init__() parameter
 
 ## dict
 
@@ -4622,9 +4599,7 @@ This document shows where API components are used throughout the codebase.
 
 - TenantContextPack.\_body_keys_must_be_known_files() parameter
 
-- BaseCodeFixer.\_validate_fix_quality() parameter
 
-- BaseCodeFixer.\_enhance_prompt_for_retry() parameter
 
 ## fail
 
@@ -5880,11 +5855,8 @@ This document shows where API components are used throughout the codebase.
 
 - AdvancedOptimizer.\_build_optimization_result() parameter
 
-- BaseCodeFixer.\_raise_if_dangerous_imports_found() parameter
 
-- BaseCodeFixer.\_validate_fix_quality() parameter
 
-- BaseCodeFixer.\_enhance_prompt_for_retry() parameter
 
 ## process
 

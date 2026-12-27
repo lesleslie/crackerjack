@@ -4,11 +4,16 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from oneiric.core.logging import get_logger
+from oneiric.routing import load_catalogue, resolve_task_model
 
 if TYPE_CHECKING:
     from crackerjack.services.improvement_generator import ImprovementProposal
 
 logger = get_logger(__name__)
+
+
+def _default_overseer_model() -> str:
+    return resolve_task_model("code_review", load_catalogue()) or ""
 
 
 @dataclass
@@ -19,7 +24,7 @@ class OverseerVerdict:
 
 
 class ImprovementOverseer:
-    DEFAULT_OVERSEER_MODEL = "MiniMax-M3.1-Flash"
+    DEFAULT_OVERSEER_MODEL = _default_overseer_model()
 
     def __init__(self, model: str = DEFAULT_OVERSEER_MODEL) -> None:
         self._model = model

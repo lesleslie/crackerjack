@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import typing as t
 from pathlib import Path
 
@@ -11,6 +12,30 @@ from crackerjack.core.lifecycle import ARCHIVABLE_STATUSES
 from crackerjack.utils.xdg_paths import data_dir
 
 from .validators import reshape_adapter_timeouts, warn_unknown_pyproject_subtables
+
+
+def _catalogue_task_model(task: str) -> str:
+    try:
+        from oneiric.routing import load_catalogue, resolve_task_model
+
+        return resolve_task_model(task, load_catalogue()) or ""
+    except Exception:
+        return ""
+
+
+def _llama_server_default_url() -> str:
+    env_url = os.getenv("LLAMA_SERVER_URL", "").strip()
+    if env_url:
+        return env_url
+    try:
+        from oneiric.routing import load_catalogue
+
+        for provider in load_catalogue().providers:
+            if provider.name == "llama_server" and provider.base_url:
+                return str(provider.base_url).rstrip("/")
+    except Exception:
+        pass
+    return ""
 
 
 class CleaningSettings(OneiricMCPConfig):
@@ -114,8 +139,10 @@ class AISettings(OneiricMCPConfig):
 
     ai_provider: t.Literal["claude", "minimax", "llama_server", "qwen"] = "minimax"
 
-    llama_server_url: str = "http://localhost: 8081"
-    llama_server_model: str = "qwen3.5"
+    llama_server_url: str = Field(default_factory=_llama_server_default_url)
+    llama_server_model: str = Field(
+        default_factory=lambda: _catalogue_task_model("code_generation"),
+    )
 
 
 class SwarmSettings(OneiricMCPConfig):
@@ -309,7 +336,7 @@ class DocUpdateSettings(OneiricMCPConfig):
         "docs/guides/**/*.md",
     ]
     api_key: str | None = None
-    model: str = "claude-sonnet-4-20250514"
+    model: str = Field(default_factory=lambda: _catalogue_task_model("documentation"))
     max_tokens: int = 4096
 
 
