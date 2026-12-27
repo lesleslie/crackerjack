@@ -30,8 +30,8 @@ def test_overseer_initializes_with_default_model() -> None:
 
 
 def test_overseer_accepts_custom_model() -> None:
-    overseer = ImprovementOverseer(model="MiniMax-M3")
-    assert overseer._model == "MiniMax-M3"
+    overseer = ImprovementOverseer(model="DeepSeek-Flash")
+    assert overseer._model == "DeepSeek-Flash"
 
 
 @pytest.mark.asyncio
@@ -108,9 +108,9 @@ async def test_review_diff_accumulates_multiple_concerns() -> None:
 
 @pytest.mark.asyncio
 async def test_review_diff_records_model_used() -> None:
-    overseer = ImprovementOverseer(model="MiniMax-M3")
+    overseer = ImprovementOverseer(model="DeepSeek-Flash")
     verdict = await overseer.review_diff("clean", "", "")
-    assert verdict.model_used == "MiniMax-M3"
+    assert verdict.model_used == "DeepSeek-Flash"
 
 
 def test_build_review_context_returns_expected_dict() -> None:
@@ -140,7 +140,7 @@ def test_build_review_context_returns_expected_dict() -> None:
 
 
 def test_build_review_context_uses_custom_model() -> None:
-    overseer = ImprovementOverseer(model="MiniMax-M3")
+    overseer = ImprovementOverseer(model="DeepSeek-Flash")
 
     @dataclass
     class _Proposal:
@@ -150,4 +150,4 @@ def test_build_review_context_uses_custom_model() -> None:
 
     proposal: Any = _Proposal()
     ctx = overseer.build_review_context(proposal=proposal, constitution="", failure_context="")
-    assert ctx["model"] == "MiniMax-M3"
+    assert ctx["model"] == "DeepSeek-Flash"
