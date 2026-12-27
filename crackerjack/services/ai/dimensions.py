@@ -9,7 +9,8 @@ semantic_models`` cycle.
 
 from __future__ import annotations
 
+from oneiric.observability.embedding_contract import FLEET_EMBEDDING_MODEL
+
 FLEET_EMBEDDING_DIM = 1024
-FLEET_EMBEDDING_MODEL = "text-embedding-3-large"
 
 __all__ = ["FLEET_EMBEDDING_DIM", "FLEET_EMBEDDING_MODEL"]
