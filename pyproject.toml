@@ -106,11 +106,12 @@ dependencies = [
     # the OPENAI-compatible provider's ``base_url``. The 0.32+ floor
     # is the router module's home version.
     #
-    # 0.36.0 is the floor that carries the LLM subsystem: the provider
+    # 0.36.0 introduced the LLM subsystem: the provider
     # transport, the fallback chain, and their settings moved from
     # ``mcp_common.llm`` to ``oneiric.adapters.llm`` in 0.36.0. Below
     # that floor the import swap below fails at import time.
-    "oneiric>=0.36.0",
+    # 0.42.2 is the fleet floor.
+    "oneiric>=0.42.2",
     # The OpenAI SDK, for ``oneiric.adapters.llm.provider``.
     # ``OpenAICompatibleProvider`` imports it lazily but raises at
     # construction when it is absent, so the code-fixer path needs it
