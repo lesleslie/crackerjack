@@ -1209,6 +1209,46 @@ class BetterleaksJSONParser(GitleaksJSONParser):
 
         return []
 
+    def parse_json(self, data: dict[str, object] | list[object]) -> list[Issue]:
+        findings: object = data
+        if isinstance(data, dict):
+            findings = data.get("findings", [data])
+        if not isinstance(findings, list):
+            logger.warning(f"Betterleaks JSON data is not a list: {type(findings)}")
+            return []
+        normalized: list[object] = [
+            self._normalize_finding(item) for item in findings if isinstance(item, dict)
+        ]
+        issues = super().parse_json(normalized)
+        for issue in issues:
+            issue.stage = "betterleaks"
+        return issues
+
+    @staticmethod
+    def _normalize_finding(item: dict[str, object]) -> dict[str, object]:
+        if "rule_id" not in item and "location" not in item:
+            return item
+        location = item.get("location")
+        loc = location if isinstance(location, dict) else {}
+        match = item.get("match")
+        match_data = match if isinstance(match, dict) else {}
+        return {
+            "Description": item.get("description", "Secret detected"),
+            "File": loc.get("path", ""),
+            "StartLine": loc.get("start_line"),
+            "StartColumn": loc.get("start_column"),
+            "RuleID": item.get("rule_id", "UNKNOWN"),
+            "Severity": str(item.get("confidence", "medium")).upper(),
+            "Tags": [],
+            "Entropy": match_data.get("entropy"),
+        }
+
+    def get_issue_count(self, data: dict[str, object] | list[object]) -> int:
+        if isinstance(data, dict):
+            findings = data.get("findings")
+            return len(findings) if isinstance(findings, list) else 0
+        return len(data)
+
     @staticmethod
     def _is_betterleaks_panic(output: str) -> bool:
         return any(marker in output for marker in BetterleaksJSONParser.PANIC_MARKERS)

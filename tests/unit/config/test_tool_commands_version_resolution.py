@@ -34,7 +34,7 @@ class TestBetterleaksHookConfig:
         assert "--unsafe-auto-load-config" not in command
         settings = tomllib.loads(config.read_text())
         assert settings["extend"] == {"useDefault": True}
-        paths = settings["allowlists"][0]["paths"]
+        patterns = re.findall(r"`([^`]+)`", settings["prefilter"])
         for artifact in (
             ".crackerjack/uv/cache/example.py",
             ".idea/workspace.xml",
@@ -43,9 +43,16 @@ class TestBetterleaksHookConfig:
             "docs/.backups/report.tar.gz",
             "tests/unit/__pycache__/test_sample.pyc",
         ):
-            assert any(re.search(pattern, artifact) for pattern in paths), artifact
+            assert any(re.search(pattern, artifact) for pattern in patterns), artifact
         for source in ("ARCHITECTURE.md", "app/main.py", "tests/test_main.py"):
-            assert not any(re.search(pattern, source) for pattern in paths), source
+            assert not any(re.search(pattern, source) for pattern in patterns), source
+        assert "--output" in command
+        assert (
+            command[command.index("--output") + 1] == ".cache/betterleaks-report.json"
+        )
+        assert "--report-format" not in command
+        assert "--report-path" not in command
+        assert "dir" not in command
 
     @pytest.mark.parametrize(
         "setting",

@@ -893,6 +893,39 @@ class TestBetterleaksJSONParser:
         issues = parser.parse("", "betterleaks")
         assert len(issues) == 1
 
+    def test_v2_report_finding_parses(self, parser) -> None:
+        """betterleaks 2.x reports findings under a schema object."""
+        import json
+
+        parser.REPORT_PATH.write_text(
+            json.dumps(
+                {
+                    "schema_version": "1",
+                    "findings": [
+                        {
+                            "rule_id": "github-pat",
+                            "description": "Uncovered a GitHub PAT",
+                            "confidence": "high",
+                            "location": {
+                                "path": "src/a.py",
+                                "start_line": 12,
+                                "end_line": 12,
+                                "start_column": 1,
+                                "end_column": 20,
+                            },
+                            "match": {"entropy": 4.2},
+                        }
+                    ],
+                }
+            )
+        )
+        issues = parser.parse("", "betterleaks")
+        assert len(issues) == 1
+        assert issues[0].stage == "betterleaks"
+        assert issues[0].file_path == "src/a.py"
+        assert issues[0].line_number == 12
+        assert "github-pat" in issues[0].message
+
     def test_betterleaks_panic_output_short_circuits_to_infra_issue(
         self, parser
     ) -> None:

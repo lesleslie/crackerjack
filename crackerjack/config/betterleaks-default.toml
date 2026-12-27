@@ -1,13 +1,14 @@
 title = "Crackerjack Betterleaks defaults"
+minVersion = "v2.0.0-rc.8"
+
+prefilter = '''
+matchesAny(attributes["path"], [
+  `^(?:\./)?(?:\.crackerjack|\.cache|\.venv|build|dist|htmlcov)/`,
+  `(?:^|/)(?:__pycache__|\.backups)/`,
+  `\.py[co]$`,
+  `^(?:\./)?\.idea/workspace\.xml$`,
+])
+'''
 
 [extend]
 useDefault = true
-
-[[allowlists]]
-description = "Generated build, coverage and local tool state"
-paths = [
-    '''^(?:\./)?(?:\.crackerjack|\.cache|\.venv|build|dist|htmlcov)/''',
-    '''(?:^|/)(?:__pycache__|\.backups)/''',
-    '''\.py[co]$''',
-    '''^(?:\./)?\.idea/workspace\.xml$''',
-]

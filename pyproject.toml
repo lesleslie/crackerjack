@@ -36,7 +36,6 @@ dependencies = [
     "pymetrica>=1.6.0",
     "complexipy>=8.0.1",
     "creosote>=5.2.0",
-    "cryptography>=50.0.2",  # Phase 1.5 skills_signer (ed25519)
     "docstring-to-markdown>=0.17",
     "fastapi>=0.142.2",
     "fastmcp>=4.0.0,<5",
@@ -213,7 +212,6 @@ dependencies = [
     "watchdog>=6.0.0",
     "websockets>=17.1",
     "sqlmodel>=0.0.47",
-    "transformers>=5.18.0",
     "pypistats>=1.14.0",
     "syrupy>=6.1.1",
 ]
@@ -895,7 +893,10 @@ exclude-deps = [
     # Lazy-import false positives (used via import inside function bodies):
     "complexipy",
     "fastapi",
+    "linkcheckmd",
+    "markdown-it-py",
     "mdformat-ruff",
+    "pypistats",
     "watchdog",
     "websockets",
     # Subprocess-only: invoked via tool wrappers (e.g. crackerjack.tools.codespell_wrapper).

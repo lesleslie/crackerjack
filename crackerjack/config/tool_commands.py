@@ -193,11 +193,12 @@ def preferred_binary_command_with_report(
 ) -> list[str]:
     """Build a command and ensure the report path's parent directory exists.
 
-    Betterleaks and gitleaks open ``--report-path`` for writing. If the parent
-    directory (typically ``.cache/``) is missing, the binary fails with
-    "Report path is not writable" instead of producing the JSON report. This
-    helper creates the parent directory idempotently before returning the
-    command, so the binary can write the report without a separate bootstrap.
+    Betterleaks (``--output``) and gitleaks (``--report-path``) open their
+    report path for writing. If the parent directory (typically ``.cache/``)
+    is missing, the binary fails with "Report path is not writable" instead
+    of producing the JSON report. This helper creates the parent directory
+    idempotently before returning the command, so the binary can write the
+    report without a separate bootstrap.
     """
     Path(report_path).parent.mkdir(parents=True, exist_ok=True)
     return preferred_binary_command(tool_name, *args)
@@ -205,7 +206,7 @@ def preferred_binary_command_with_report(
 
 def _betterleaks_command() -> list[str]:
     report_path = ".cache/betterleaks-report.json"
-    args = ["dir", ".", "--report-format", "json", "--report-path", report_path]
+    args = ["--output", report_path]
     # Use Crackerjack-owned defaults, never auto-load rules from the scan target.
     if not any(
         os.environ.get(f"{prefix}_CONFIG{suffix}")
@@ -215,6 +216,7 @@ def _betterleaks_command() -> list[str]:
         args.extend(
             ("--config", str(Path(__file__).with_name("betterleaks-default.toml")))
         )
+    args.append(".")
     return preferred_binary_command_with_report("betterleaks", report_path, *args)
 
 

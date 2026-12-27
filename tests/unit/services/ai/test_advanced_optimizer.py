@@ -420,6 +420,31 @@ class TestAdvancedOptimizer:
             assert hasattr(metrics, "memory_percent")
             assert hasattr(metrics, "disk_usage_percent")
 
+    def test_collect_resource_metrics_without_network_counters(self) -> None:
+        """Test collecting resource metrics when psutil has no network counters."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_dir = Path(tmpdir)
+            storage_dir = Path(tmpdir) / "storage"
+            storage_dir.mkdir()
+
+            optimizer = AdvancedOptimizer(
+                config_dir=config_dir,
+                storage_dir=storage_dir,
+            )
+
+            with patch(
+                "crackerjack.services.ai.advanced_optimizer.psutil.net_io_counters",
+                return_value=None,
+            ):
+                metrics = optimizer.collect_resource_metrics()
+
+            assert metrics.network_io == {
+                "bytes_sent": 0,
+                "bytes_recv": 0,
+                "packets_sent": 0,
+                "packets_recv": 0,
+            }
+
     def test_analyze_scaling_needs(self) -> None:
         """Test analyzing scaling needs."""
         with tempfile.TemporaryDirectory() as tmpdir:

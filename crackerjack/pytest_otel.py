@@ -17,7 +17,7 @@ from __future__ import annotations
 import logging
 import os
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -98,10 +98,8 @@ def pytest_unconfigure(config: pytest.Config) -> None:
         return
     stash = getattr(config, "stash", None)
     if stash is not None:
-        try:
+        with suppress(KeyError):
             del stash[_STATE_KEY]
-        except KeyError:
-            pass
     try:
         state.provider.shutdown()
     except Exception as exc:  # noqa: BLE001 - shutdown must not fail teardown
@@ -228,10 +226,8 @@ def _endpoint_option(config: Any) -> str | None:
 def _getoption(config: Any, name: str, default: Any = None) -> Any:
     getoption = getattr(config, "getoption", None)
     if callable(getoption):
-        try:
+        with suppress(AttributeError, ValueError):
             return getoption(name, default)
-        except AttributeError, ValueError:
-            pass
     option = getattr(config, "option", None)
     return getattr(option, name, default)
 

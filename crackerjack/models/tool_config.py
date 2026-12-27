@@ -133,9 +133,9 @@ TOOL_CONFIGS: dict[str, ToolConfig] = {
     "betterleaks": ToolConfig(
         name="betterleaks",
         supports_json=True,
-        json_flag="--report-format=json",
+        json_flag="--output=-",
         output_format=OutputFormat.JSON,
-        required_json_fields=frozenset({"Description", "File", "RuleID"}),
+        required_json_fields=frozenset({"schema_version", "findings"}),
     ),
     "check-jsonschema": ToolConfig(
         name="check-jsonschema",

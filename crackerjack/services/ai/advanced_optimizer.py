@@ -396,12 +396,20 @@ class AdvancedOptimizer:
             disk_percent = (disk_usage.used / disk_usage.total) * 100
 
             net_io = psutil.net_io_counters()
-            network_io = {
-                "bytes_sent": net_io.bytes_sent,
-                "bytes_recv": net_io.bytes_recv,
-                "packets_sent": net_io.packets_sent,
-                "packets_recv": net_io.packets_recv,
-            }
+            if net_io is None:
+                network_io = {
+                    "bytes_sent": 0,
+                    "bytes_recv": 0,
+                    "packets_sent": 0,
+                    "packets_recv": 0,
+                }
+            else:
+                network_io = {
+                    "bytes_sent": net_io.bytes_sent,
+                    "bytes_recv": net_io.bytes_recv,
+                    "packets_sent": net_io.packets_sent,
+                    "packets_recv": net_io.packets_recv,
+                }
 
             process = psutil.Process()
 
