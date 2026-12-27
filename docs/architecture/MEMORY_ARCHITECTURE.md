@@ -1280,7 +1280,7 @@ Settings are resolved through Oneiric's
 [`crackerjack/config/loader.py`](../../crackerjack/config/loader.py). The
 CWD-relative `load_settings(settings_class)` is the common path; call
 sites that need a specific anchor (e.g.
-`crackerjack/adapters/python/lifecycle.py:200, 204` — anchored at
+`crackerjack/languages/python/lifecycle.py:200, 204` — anchored at
 `package_root`; `crackerjack/mcp/tools/workflow_executor.py:221, 241` —
 anchored at `working_dir`) use
 `load_settings_for_project(project_root, settings_class)` instead.
@@ -1365,7 +1365,7 @@ The contracts in Section 5 are derived from these ADRs and decisions:
   error-swallowing policy and the `FailureRecorder` / `FailureMetricsRepository`
   dead-letter pattern)
 - **ADR-004** — Adapter architecture for multi-engine support
-  (drives `crackerjack/adapters/registry.py` and the
+  (drives `crackerjack/languages/registry.py` and the
   `AdapterLearningIntegration` adapter selection)
 
 See `docs/adr/` for the full ADR catalog.

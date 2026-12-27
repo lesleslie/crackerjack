@@ -130,7 +130,7 @@ def _check_adapters(pkg_path: Path) -> ComponentHealth:
     results: dict[str, HealthCheckResult] = {}
 
     try:
-        from crackerjack.adapters.registry import discover_adapters
+        from crackerjack.languages.registry import discover_adapters
 
         adapters = discover_adapters()
         results["language_adapters"] = HealthCheckResult.healthy(

@@ -21,9 +21,9 @@ reports the exclusion itself as redundant:
 
     Redundant exclusion 'ty': import detected in source code
 
-That happened here. ``crackerjack/adapters/type/ty.py`` -- the adapter
+That happened here. ``crackerjack/languages/type/ty.py`` -- the adapter
 for the ``ty`` type checker -- put ``ty`` in the import path of every
-``from crackerjack.adapters.type.ty import ...`` statement, which
+``from crackerjack.languages.type.ty import ...`` statement, which
 satisfied the third-party ``ty`` distribution. The exclusion for ``ty``
 became unreachable, the comprehensive stage failed, and the autofixer
 was one keystroke away from deleting a legitimate exclusion.

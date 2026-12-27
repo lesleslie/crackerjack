@@ -355,7 +355,7 @@ result = await SecureSubprocess.run_command(
 
 ## Related
 
-- [Adapters](../adapters/README.md) — Quality tool adapters that use services
+- [Languages](../languages/README.md) — Language adapters that use services
 
 - [Managers](../managers/README.md) — Managers that coordinate services
 

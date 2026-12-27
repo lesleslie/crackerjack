@@ -102,7 +102,7 @@ Several hooks read **file-based config** rather than `[tool.crackerjack.X]` pypr
 
 | Hook | Excluding files |
 | ----------------------------- | ----------------------------------------------------- |
-| `creosote` | *(none today — see `crackerjack/adapters/refactor/creosote.py`)* |
+| `creosote` | *(none today — see `crackerjack/languages/refactor/creosote.py`)* |
 | `refurb` | *(tool defaults only)* |
 | `check-added-large-files` | `.gitignore` patterns (already honored) |
 
@@ -111,7 +111,7 @@ For every other hook, behaviour depends on the hook itself — see the hook's ad
 When you DO need a pyproject setting, the valid sub-tables are:
 
 ```toml
-[tool.crackerjack.jinja]   # read by crackerjack.adapters.web.jinja_formatter
+[tool.crackerjack.jinja]   # read by crackerjack.languages.web.jinja_formatter
 [tool.crackerjack.web]      # opt-in flag for the Web adapter
 ```
 
@@ -276,7 +276,7 @@ project root:
 - `pyproject.toml` contains `[tool.crackerjack.web] enabled = true`
 
 Once activated, the four Web hooks below are registered as
-`Hook` instances returned by `crackerjack/adapters/web/hooks.py::web_hooks()`,
+`Hook` instances returned by `crackerjack/languages/web/hooks.py::web_hooks()`,
 but they are **not automatically invoked by `python -m crackerjack run`**
 — the run-path hook dispatcher has no `run_web_hooks` consumer, and the
 Web hooks are absent from the comprehensive-hook stage. Note: the only
@@ -304,7 +304,7 @@ it only returns adapter-level booleans
 | `web.tsc` | `tsc --noEmit` (or `npx --no tsc --noEmit`) | entire project | 600 s |
 | `web.html_validate` | `html-validate` (or `npx --no html-validate`) | `**/*.html` | 300 s |
 
-The hook resolver (`crackerjack/adapters/web/hooks.py::_resolve`) prefers
+The hook resolver (`crackerjack/languages/web/hooks.py::_resolve`) prefers
 `node_modules/.bin/<tool>` (or its pnpm/yarn wrapped layout) before
 falling back to `PATH`, and finally to `npx --no <tool>`. When the tool
 cannot be resolved, the hook raises `WebHookError` with installation
@@ -323,7 +323,7 @@ Each Web hook emits a stable, parseable output:
 
 ### Jinja template formatter
 
-The Web adapter also ships `crackerjack.adapters.web.jinja_formatter`
+The Web adapter also ships `crackerjack.languages.web.jinja_formatter`
 (Tier 1 only). It is exposed via the `crackerjack_format_jinja_templates` MCP tool
 (see [`MCP_TOOLS_SPECIFICATION.md` §3.6](MCP_TOOLS_SPECIFICATION.md));
 there is no CLI wrapper today. Tier 1 rules:

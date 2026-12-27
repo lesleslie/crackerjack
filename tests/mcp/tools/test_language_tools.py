@@ -8,7 +8,7 @@ from unittest import mock
 import pytest
 from fastmcp import FastMCP
 
-from crackerjack.adapters.kotlin.hooks import GradleTaskProbe
+from crackerjack.languages.kotlin.hooks import GradleTaskProbe
 
 
 async def _register() -> tuple[FastMCP, dict]:
@@ -229,7 +229,7 @@ async def test_kotlin_bump_version_runs_with_auth(tmp_path: Path) -> None:
     # Patch make_git_backend to return mocks. Avoids the real git backend's
     # Security F6 uncommitted-changes check (which would otherwise reject
     # the bump write) AND avoids needing a real remote for `git push`.
-    from crackerjack.adapters.kotlin import git_backend
+    from crackerjack.languages.kotlin import git_backend
 
     fake_commit = mock.Mock(return_value="abc123def456" + "0" * 32)
     fake_tag = mock.Mock(return_value="v1.3.0")

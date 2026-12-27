@@ -472,10 +472,10 @@ class ReviewPRSettings(OneiricMCPConfig):
 # _KNOWN_PYPROJECT_SUBTABLES moves here from crackerjack/config/loader.py:22-31.
 _KNOWN_PYPROJECT_SUBTABLES: frozenset[str] = frozenset(
     {
-        # Read by ``crackerjack/adapters/web/jinja_formatter.py:144`` for
+        # Read by ``crackerjack/languages/web/jinja_formatter.py:144`` for
         # per-project Jinja delimiter config (6 keys).
         "jinja",
-        # Read by ``crackerjack/adapters/web/__init__.py:35`` as an
+        # Read by ``crackerjack/languages/web/__init__.py:35`` as an
         # opt-in flag for the Web adapter.
         "web",
     }

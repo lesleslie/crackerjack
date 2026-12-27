@@ -3,7 +3,7 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
-from crackerjack.adapters.base import Capabilities, LanguageAdapter
+from crackerjack.languages.base import Capabilities, LanguageAdapter
 from crackerjack.core.language_detector import detect
 
 

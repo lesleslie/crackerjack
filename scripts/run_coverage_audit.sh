@@ -90,7 +90,7 @@ fi
 
 echo ""
 echo -e "${BLUE}Step 4: Generating module coverage breakdown...${NC}"
-pytest --cov=crackerjack/adapters --cov-report=term-missing --cov=crackerjack/agents --cov-report=term-missing --cov=crackerjack/cli --cov-report=term-missing -q
+pytest --cov=crackerjack/languages --cov-report=term-missing --cov=crackerjack/agents --cov-report=term-missing --cov=crackerjack/cli --cov-report=term-missing -q
 
 echo ""
 echo -e "${GREEN}✓ Coverage audit complete!${NC}"

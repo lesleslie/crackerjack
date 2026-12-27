@@ -352,7 +352,7 @@ manager.max_concurrent = 1
 ## Related
 
 - [Services](../services/README.md) — Services used by managers
-- [Adapters](../adapters/README.md) — Adapters managed by hook managers
+- [Languages](../languages/README.md) — Language adapters managed by hook managers
 - [CLI](../cli/README.md) — CLI handlers that use managers
 - [Main README](../../README.md) — Overall workflow overview
 

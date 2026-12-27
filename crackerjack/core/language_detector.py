@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from crackerjack.adapters.base import LanguageAdapter
+from crackerjack.languages.base import LanguageAdapter
 
 
 def detect(

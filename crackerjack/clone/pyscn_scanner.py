@@ -2,7 +2,7 @@
 
 This is a *feature*, not a quality check: it produces clone groups for
 the refactoring engine, so it lives beside ``grouper.py`` and
-``classifier.py`` rather than under ``crackerjack/adapters/``.
+``classifier.py`` rather than under ``crackerjack/languages/``.
 """
 
 from __future__ import annotations

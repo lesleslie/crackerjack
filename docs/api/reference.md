@@ -93,12 +93,12 @@ Language adapters extend Crackerjack to non-Python projects. All four
 ship under the `crackerjack.language_adapters` entry-point group declared
 in `pyproject.toml` (`PythonAdapter`, `SwiftAdapter`, `KotlinAdapter`,
 `WebAdapter`). Each implements `LanguageAdapterBase` from
-`crackerjack/adapters/base.py`.
+`crackerjack/languages/base.py`.
 
 ### `WebAdapter`
 
 ```python
-from crackerjack.adapters.web import WebAdapter, web_enabled
+from crackerjack.languages.web import WebAdapter, web_enabled
 ```
 
 | Member | Signature | Notes |
@@ -108,12 +108,12 @@ from crackerjack.adapters.web import WebAdapter, web_enabled
 | `WebAdapter.capabilities(project_root)` | `Path -> Capabilities` | Returns four `Hook`s: `web.stylelint`, `web.eslint`, `web.tsc` (with `tsc --noEmit`, 600 s timeout), `web.html_validate`. `version_source=None`, `has_lifecycle=False` (CLI-only Phase 4 surface). |
 | `web_enabled(project_root)` | `Path -> bool` | Returns `True` when `package.json` exists at root, **or** `pyproject.toml` has `[tool.crackerjack.web] enabled = true`. |
 | `package_json_present(project_root)` | `Path -> bool` | Helper that reports whether `package.json` is at the root. |
-| `web_hooks(project_root)` | `Path -> tuple[Hook, ...]` | Resolves the four Web hooks. Raises `crackerjack.adapters.web.hooks.WebHookError` when a CLI tool cannot be located. |
+| `web_hooks(project_root)` | `Path -> tuple[Hook, ...]` | Resolves the four Web hooks. Raises `crackerjack.languages.web.hooks.WebHookError` when a CLI tool cannot be located. |
 
 ### `format_template`
 
 ```python
-from crackerjack.adapters.web.jinja_formatter import format_template
+from crackerjack.languages.web.jinja_formatter import format_template
 ```
 
 | Parameter | Type | Default | Notes |

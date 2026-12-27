@@ -238,10 +238,10 @@ crackerjack-otel-test-spans = "crackerjack.pytest_otel"
 # built-in. Swift, Kotlin, Web (CSS/HTML/JS/TS + Jinja) ship in
 # Phases 2-4.
 [project.entry-points."crackerjack.language_adapters"]
-kotlin = "crackerjack.adapters.kotlin:KotlinAdapter"
-python = "crackerjack.adapters.python:PythonAdapter"
-swift = "crackerjack.adapters.swift:SwiftAdapter"
-web = "crackerjack.adapters.web:WebAdapter"
+kotlin = "crackerjack.languages.kotlin:KotlinAdapter"
+python = "crackerjack.languages.python:PythonAdapter"
+swift = "crackerjack.languages.swift:SwiftAdapter"
+web = "crackerjack.languages.web:WebAdapter"
 
 [project.urls]
 documentation = "https://github.com/lesleslie/crackerjack"
@@ -366,7 +366,7 @@ fixable = [
     "TRY401",
     "PLE0704",
 ]
-"crackerjack/adapters/**" = [
+"crackerjack/languages/**" = [
     "BLE001",
     "TRY401",
     "PLW1510",

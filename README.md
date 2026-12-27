@@ -917,7 +917,7 @@ def setup_environment_wrong(console: Console | None = None):
 
 #### 1. Quality Assurance Adapters
 
-**Location:** `crackerjack/adapters/`
+**Location:** `crackerjack/languages/`
 
 legacy-registered adapters for all quality checks:
 
@@ -1072,7 +1072,7 @@ crackerjack picks it up at startup.
 ```python
 from pathlib import Path
 
-from crackerjack.adapters.base import Capabilities, LanguageAdapterBase
+from crackerjack.languages.base import Capabilities, LanguageAdapterBase
 
 
 class CustomAdapter(LanguageAdapterBase):
@@ -1099,7 +1099,7 @@ custom = "my_package.adapters:CustomAdapter"
 Discovery is then a single call:
 
 ```python
-from crackerjack.adapters.registry import discover_adapters
+from crackerjack.languages.registry import discover_adapters
 
 adapters = discover_adapters()  # {"custom": CustomAdapter(...)}
 ```
@@ -1255,7 +1255,7 @@ This pattern management system standardizes regex validation and helps reduce sp
 ## Adapters
 
 The QA adapter layer was removed on 2026-11-14. What remains under
-`crackerjack/adapters/` is the language-adapter registry (`base.py`,
+`crackerjack/languages/` is the language-adapter registry (`base.py`,
 `registry.py`, `kotlin/`, `python/`, `swift/`, `web/`) and the AI provider
 registry (`ai/`). The deleted QA adapter categories, their generated docs,
 and their tests are recorded in
@@ -1263,9 +1263,9 @@ and their tests are recorded in
 
 For the surviving adapter surfaces, start here:
 
-- AI — Claude-powered code fixes: [crackerjack/adapters/ai/README.md](./crackerjack/adapters/ai/README.md)
-- Language adapter base: [crackerjack/adapters/base.py](./crackerjack/adapters/base.py)
-- Language adapter registry: [crackerjack/adapters/registry.py](./crackerjack/adapters/registry.py)
+- AI — Claude-powered code fixes: [crackerjack/languages/ai/README.md](./crackerjack/languages/ai/README.md)
+- Language adapter base: [crackerjack/languages/base.py](./crackerjack/languages/base.py)
+- Language adapter registry: [crackerjack/languages/registry.py](./crackerjack/languages/registry.py)
 
 For the historical taxonomy that was removed, see the consolidation plan.
 
@@ -1280,10 +1280,10 @@ source) into the Crackerjack capability registry. All four ship under the
 
 | Adapter | Module | Detects via | Hooks (selected) |
 | --- | --- | --- | --- |
-| **Python** | `crackerjack.adapters.python` | `pyproject.toml` at root | Ruff format/lint, `ty`, Bandit, pytest (default Crackerjack surface) |
-| **Swift** | `crackerjack.adapters.swift` | `Package.swift` at root | `swift.build`, `swift.format`, `swift.package.update`, `swift.test` |
-| **Kotlin** | `crackerjack.adapters.kotlin` | `build.gradle.kts` / `build.gradle` at root | Gradle tasks via `./gradlew` probe |
-| **Web** | `crackerjack.adapters.web` | `package.json` at root **or** `[tool.crackerjack.web] enabled = true` | `web.stylelint`, `web.eslint`, `web.tsc` (`tsc --noEmit`), `web.html_validate` |
+| **Python** | `crackerjack.languages.python` | `pyproject.toml` at root | Ruff format/lint, `ty`, Bandit, pytest (default Crackerjack surface) |
+| **Swift** | `crackerjack.languages.swift` | `Package.swift` at root | `swift.build`, `swift.format`, `swift.package.update`, `swift.test` |
+| **Kotlin** | `crackerjack.languages.kotlin` | `build.gradle.kts` / `build.gradle` at root | Gradle tasks via `./gradlew` probe |
+| **Web** | `crackerjack.languages.web` | `package.json` at root **or** `[tool.crackerjack.web] enabled = true` | `web.stylelint`, `web.eslint`, `web.tsc` (`tsc --noEmit`), `web.html_validate` |
 
 ### Activation rules
 
@@ -1306,7 +1306,7 @@ source) into the Crackerjack capability registry. All four ship under the
 
 ### Jinja template formatter (Web)
 
-The Web adapter also ships `crackerjack.adapters.web.jinja_formatter`,
+The Web adapter also ships `crackerjack.languages.web.jinja_formatter`,
 which canonicalizes `.html`, `.j2`, and `.jinja` files in Tier 1 only:
 
 1. Trailing newline at EOF.
@@ -1327,8 +1327,8 @@ previews / applies Tier 1 rewrites (mutation; `dry_run` defaults to
 
 ```python
 from pathlib import Path
-from crackerjack.adapters.python import PythonAdapter
-from crackerjack.adapters.web import WebAdapter
+from crackerjack.languages.python import PythonAdapter
+from crackerjack.languages.web import WebAdapter
 
 for adapter in (PythonAdapter(), WebAdapter()):
     if adapter.detect(Path(".")):
@@ -1337,7 +1337,7 @@ for adapter in (PythonAdapter(), WebAdapter()):
 ```
 
 For the underlying protocol (`LanguageAdapterBase`, `Capabilities`),
-see `crackerjack/adapters/base.py`. For full CLI coverage of the Web
+see `crackerjack/languages/base.py`. For full CLI coverage of the Web
 hooks, see [docs/CLI_REFERENCE.md](./docs/CLI_REFERENCE.md).
 
 ## MCP Server Configuration

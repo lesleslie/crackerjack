@@ -884,7 +884,7 @@ class TestParseSemgrep:
                         "PartialParsing",
                         [
                             {
-                                "path": "crackerjack/adapters/_tool_adapter_base.py",
+                                "path": "crackerjack/languages/_tool_adapter_base.py",
                                 "start": {"line": 259, "col": 61},
                                 "end": {"line": 259, "col": 70},
                             },
@@ -892,10 +892,10 @@ class TestParseSemgrep:
                     ],
                     "message": (
                         "Syntax error at line "
-                        "crackerjack/adapters/_tool_adapter_base.py:259:\n"
+                        "crackerjack/languages/_tool_adapter_base.py:259:\n"
                         " `, OSError` was unexpected"
                     ),
-                    "path": "crackerjack/adapters/_tool_adapter_base.py",
+                    "path": "crackerjack/languages/_tool_adapter_base.py",
                 }
             ],
         }

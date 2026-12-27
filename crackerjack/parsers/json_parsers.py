@@ -304,7 +304,7 @@ class ComplexipyJSONParser(JSONParser):
             if matches:
                 logger.debug(f"Found complexipy JSON at: {matches[0]}")
                 return str(matches[0])
-        from crackerjack.adapters._output_paths import AdapterOutputPaths
+        from crackerjack.languages._output_paths import AdapterOutputPaths
 
         output_dir = AdapterOutputPaths.get_output_dir("complexipy")
         if output_dir.exists():

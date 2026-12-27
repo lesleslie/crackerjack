@@ -8,13 +8,13 @@ from rich.panel import Panel
 from rich.prompt import Confirm, Prompt
 from rich.table import Table
 
-from crackerjack.adapters.ai.registry import (
+from crackerjack.config import CrackerjackSettings, load_settings
+from crackerjack.languages.ai.registry import (
     ProviderID,
     get_code_fixer,
     get_provider_info,
     list_providers,
 )
-from crackerjack.config import CrackerjackSettings, load_settings
 from crackerjack.utils.path_redaction import redact_path
 
 logger = logging.getLogger(__name__)

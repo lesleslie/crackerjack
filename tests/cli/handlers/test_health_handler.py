@@ -375,7 +375,7 @@ class TestCheckAdapters:
 
     def test_handles_missing_module_gracefully(self) -> None:
         # Simulate a failure loading the adapter registry module.
-        with patch.dict("sys.modules", {"crackerjack.adapters.registry": None}):
+        with patch.dict("sys.modules", {"crackerjack.languages.registry": None}):
             result = _check_adapters(Path("/tmp"))
 
         # The function should not raise; some component will be marked unhealthy.

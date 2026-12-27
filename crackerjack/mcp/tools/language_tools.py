@@ -9,15 +9,15 @@ from typing import TYPE_CHECKING, Literal
 from fastmcp import FastMCP
 
 if TYPE_CHECKING:
-    from crackerjack.adapters.base import LifecycleResult
+    from crackerjack.languages.base import LifecycleResult
 
-from crackerjack.adapters.registry import discover_adapters
-from crackerjack.adapters.swift import SwiftAdapter
-from crackerjack.adapters.swift.git_backend import make_git_backend
-from crackerjack.adapters.swift.lifecycle import SwiftLifecycle
-from crackerjack.adapters.swift.version_source import GitTagVersionSource
-from crackerjack.adapters.web import WebAdapter, web_enabled
-from crackerjack.adapters.web.jinja_formatter import (
+from crackerjack.languages.registry import discover_adapters
+from crackerjack.languages.swift import SwiftAdapter
+from crackerjack.languages.swift.git_backend import make_git_backend
+from crackerjack.languages.swift.lifecycle import SwiftLifecycle
+from crackerjack.languages.swift.version_source import GitTagVersionSource
+from crackerjack.languages.web import WebAdapter, web_enabled
+from crackerjack.languages.web.jinja_formatter import (
     JINJA_SUFFIXES,
     _load_jinja_config,
     format_template,
@@ -121,7 +121,7 @@ def _run_swift_lifecycle_sync(
 
     Wrapped by async MCP handlers via ``asyncio.to_thread``.
     """
-    from crackerjack.adapters.base import LifecycleOptions
+    from crackerjack.languages.base import LifecycleOptions
 
     version_source = GitTagVersionSource(project_root)
     commit, tag, push, delete_tag, reset, gh_release = make_git_backend(project_root)
@@ -159,10 +159,12 @@ def _run_kotlin_lifecycle_sync(
     already verified ``adapter.detect(root)`` is True before invoking this
     helper (lifecycle raises if gradle.properties is missing).
     """
-    from crackerjack.adapters.base import LifecycleOptions
-    from crackerjack.adapters.kotlin.git_backend import make_git_backend
-    from crackerjack.adapters.kotlin.lifecycle import KotlinLifecycle
-    from crackerjack.adapters.kotlin.version_source import GradlePropertiesVersionSource
+    from crackerjack.languages.base import LifecycleOptions
+    from crackerjack.languages.kotlin.git_backend import make_git_backend
+    from crackerjack.languages.kotlin.lifecycle import KotlinLifecycle
+    from crackerjack.languages.kotlin.version_source import (
+        GradlePropertiesVersionSource,
+    )
 
     version_source = GradlePropertiesVersionSource(root)
     commit, tag, push, delete_tag, reset, gh_release = make_git_backend(root)
@@ -300,7 +302,7 @@ def register_language_tools(mcp_app: FastMCP) -> None:
         """
         _require_auth_config()
         root = _validate_project_root(project_root)
-        from crackerjack.adapters.kotlin import KotlinAdapter
+        from crackerjack.languages.kotlin import KotlinAdapter
 
         adapter = KotlinAdapter()
         if not adapter.detect(root):
@@ -349,7 +351,7 @@ def register_language_tools(mcp_app: FastMCP) -> None:
             ValueError: if ``build.gradle.kts`` is missing.
         """
         root = _validate_project_root(project_root)
-        from crackerjack.adapters.kotlin import KotlinAdapter
+        from crackerjack.languages.kotlin import KotlinAdapter
 
         adapter = KotlinAdapter()
         if not adapter.detect(root):
