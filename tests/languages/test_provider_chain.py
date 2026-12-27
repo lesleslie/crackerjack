@@ -1,7 +1,7 @@
 """Tests for FallbackChainCodeFixer.
 
 Validates that the unified code fixer correctly delegates LLM calls
-to the oneiric FallbackChain with proper task_type routing.
+to the oneiric FallbackChainAdapter with proper task_type routing.
 """
 
 from __future__ import annotations
@@ -88,15 +88,15 @@ class TestFallbackChainCodeFixer:
         # module path. The repo's autouse reset fixture
         # (``tests/conftest.py`` -> ``tests/conftest_reset.py``)
         # evicts every ``oneiric.*`` module from ``sys.modules``
-        # between tests, so ``oneiric.adapters.llm.fallback.FallbackChain``
+        # between tests, so ``oneiric.adapters.llm.fallback.FallbackChainAdapter``
         # resolved at test time is a *different* class object from the one
         # ``unified.py`` captured at import time. Patching through
         # ``unified`` targets the object the production code actually
         # holds, which is stable across the reset.
         with patch(
-            "crackerjack.languages.ai.unified.FallbackChain.from_settings"
+            "crackerjack.languages.ai.unified.FallbackChainAdapter.from_settings"
         ) as mock_fs:
-            mock_chain = MagicMock(spec=unified_module.FallbackChain)
+            mock_chain = MagicMock(spec=unified_module.FallbackChainAdapter)
             mock_fs.return_value = mock_chain
             client = await fixer._initialize_client()
             assert client is mock_chain

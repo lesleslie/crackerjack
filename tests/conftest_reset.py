@@ -188,7 +188,7 @@ def reset_oneiric_state() -> None:
     removed the module, but the already-imported
     ``crackerjack.runtime.oneiric_workflow`` still held the old
     ``OneiricSettings``, whose default factory performs a *fresh*
-    ``from oneiric.adapters.observability.settings import
+    ``from oneiric.observability.settings import
     OTelStorageSettings`` at call time -- and got the new generation.
     Same name, different class, validation error.
 
@@ -215,7 +215,7 @@ def reset_oneiric_state() -> None:
     # until the module happened to be re-imported.
     for module_name, attr in (
         ("oneiric.core.resiliency", "_ADAPTIVE_RETRY_STATE"),
-        ("oneiric.adapters.observability.embeddings", "_EMBED_CACHE"),
+        ("oneiric.observability.embeddings", "_EMBED_CACHE"),
     ):
         try:
             module = importlib.import_module(module_name)

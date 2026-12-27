@@ -5,7 +5,7 @@ import os
 import typing as t
 from uuid import UUID
 
-from oneiric.adapters.llm import FallbackChain
+from oneiric.adapters.llm import FallbackChainAdapter
 from oneiric.adapters.llm.bifrost import get_router
 from oneiric.adapters.llm.config import LLMSettings, ProviderConfig
 from oneiric.adapters.llm.llm_interface import LLMProvider
@@ -91,10 +91,10 @@ class FallbackChainCodeFixer(BaseCodeFixer):
     def __init__(self, settings: FallbackChainSettings | None = None) -> None:
         super().__init__(settings or FallbackChainSettings())
 
-    async def _initialize_client(self) -> FallbackChain:
+    async def _initialize_client(self) -> FallbackChainAdapter:
         llm_settings = _build_llm_settings()
-        chain = FallbackChain.from_settings(llm_settings)
-        logger.info("FallbackChainCodeFixer initialized with oneiric FallbackChain")
+        chain = FallbackChainAdapter.from_settings(llm_settings)
+        logger.info("FallbackChainCodeFixer initialized with oneiric FallbackChainAdapter")
         return chain
 
     async def _call_provider_api(
@@ -103,7 +103,7 @@ class FallbackChainCodeFixer(BaseCodeFixer):
         prompt: str,
     ) -> dict[str, t.Any]:
         assert isinstance(self._settings, FallbackChainSettings)
-        chain: FallbackChain = client
+        chain: FallbackChainAdapter = client
         return await chain.execute(
             {
                 "model": self._settings.model,
