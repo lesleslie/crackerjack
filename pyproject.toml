@@ -105,11 +105,8 @@ dependencies = [
     # ``--otel-test-spans`` is passed; the plugin is a no-op otherwise. No
     # separate floor is added here because the pin belongs with mcp-common's
     # producer telemetry.
-    # REQ-BIFROST-010 (bifrost plan §5 Phase 5, 2026-10-17): the
-    # FallbackChainCodeFixer consults the oneiric BifrostLLMRouter
-    # singleton (``oneiric.adapters.llm.bifrost.get_router()``) for
-    # the OPENAI-compatible provider's ``base_url``. The 0.32+ floor
-    # is the router module's home version.
+    # The retired Bifrost gateway adapter was removed in Plan #9 Task 23;
+    # Crackerjack gets provider metadata from the Oneiric routing catalogue.
     #
     # 0.36.0 introduced the LLM subsystem: the provider
     # transport, the fallback chain, and their settings moved from
