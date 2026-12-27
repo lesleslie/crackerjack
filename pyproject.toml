@@ -893,10 +893,7 @@ exclude-deps = [
     # Lazy-import false positives (used via import inside function bodies):
     "complexipy",
     "fastapi",
-    "linkcheckmd",
-    "markdown-it-py",
     "mdformat-ruff",
-    "pypistats",
     "watchdog",
     "websockets",
     # Subprocess-only: invoked via tool wrappers (e.g. crackerjack.tools.codespell_wrapper).

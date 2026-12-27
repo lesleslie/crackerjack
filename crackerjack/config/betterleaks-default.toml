@@ -3,7 +3,7 @@ minVersion = "v2.0.0-rc.8"
 
 prefilter = '''
 matchesAny(attributes["path"], [
-  `^(?:\./)?(?:\.crackerjack|\.cache|\.venv|build|dist|htmlcov)/`,
+  `^(?:\./)?(?:\.git|\.crackerjack|\.cache|\.mypy_cache|\.pytest_cache|\.ruff_cache|\.venv|build|dist|htmlcov)/`,
   `(?:^|/)(?:__pycache__|\.backups)/`,
   `\.py[co]$`,
   `^(?:\./)?\.idea/workspace\.xml$`,

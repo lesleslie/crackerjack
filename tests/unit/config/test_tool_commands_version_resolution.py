@@ -37,6 +37,11 @@ class TestBetterleaksHookConfig:
         patterns = re.findall(r"`([^`]+)`", settings["prefilter"])
         for artifact in (
             ".crackerjack/uv/cache/example.py",
+            ".git/objects/1e/653c86ee84654692df1617acabb1ce568ebfb1",
+            "./.git/objects/1e/653c86ee84654692df1617acabb1ce568ebfb1",
+            ".mypy_cache/3.14/cache.0.db",
+            ".pytest_cache/v/cache/nodeids",
+            ".ruff_cache/0.16.0/12345",
             ".idea/workspace.xml",
             "dist/sdist.tar.gz!package/main.py",
             "htmlcov/coverage.html",
