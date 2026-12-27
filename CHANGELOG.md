@@ -10,6 +10,42 @@ blocks_on: []
 topic: changelog
 ---
 
+## [0.97.0] - 2026-12-26
+
+### Added
+
+- semantic: Run search embeddings at fleet width on real vectors
+
+### Changed
+
+- adapters: Rename crackerjack wrapper modules (Plan 6 Phase 5.3)
+- Chore/hostint-p4-followups-cj -> main
+- events: Rename eventbridge adapter to publisher (Plan 6 Phase 5.1)
+- Feat/ble001-justification-gate -> main
+- Feat/cj-pytest-otel-plugin -> main
+- Feat/cj-pytest-otel-run-flag -> main
+- Feat/cj-vector-space-id -> main
+- Feat/hostint-p1-cj-adapter -> main
+- Feat/hostint-p3-signer-cj -> main
+- Feat/hostint-p4-instructions-crackerjack -> main
+- Fix/cj-betterleaks-dirs -> main
+- Fix/cj-comprehensive-hooks -> main
+- Fix/fleet-health-feed-b -> main
+- Fix/greenbase-wheel-data-cj -> main
+- Fix/hostint-p4-crackerjack-real -> main
+- Rename shell adapter module to component (Plan 6 Phase 4)
+- Ruff-phases-3-8 -> main
+- Ruff-ruf012-phase2 -> main
+
+### Fixed
+
+- semantic: Fall back to operator secrets store for OpenAI key
+
+### Internal
+
+- gitignore: Ignore project-local .mcp.json fleet-wide
+- gitignore: Untrack project-local .mcp.json
+
 ## [0.96.7] - 2026-12-19
 
 ### Documentation
