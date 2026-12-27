@@ -63,9 +63,7 @@ def build_provider_info(
             id=ProviderID.MINIMAX,
             name="MiniMax",
             description="Cloud provider configured in the Oneiric routing catalogue",
-            requires_api_key=(
-                minimax.require_auth if minimax is not None else True
-            ),
+            requires_api_key=(minimax.require_auth if minimax is not None else True),
             default_model=_default_model(catalogue, minimax),
             setup_url="https://platform.minimax.io/docs/guides/models-intro",
             cost_tier="medium",

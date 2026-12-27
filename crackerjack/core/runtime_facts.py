@@ -10,10 +10,11 @@ Wire contract:
 * ``build_all`` returns a structured list with each tool's ``name``,
   ``description``, and ``parameters`` (JSON schema) plus a top-level
   ``count`` and ``capabilities`` summary.
-* The Oneiric envelope (``success / registry / runtime / health``) is
-  constructed in :func:`crackerjack.mcp.oneiric_runtime.report_runtime_to_oneiric`,
+* The Oneiric report arguments (``domain`` / ``key`` / ``provider`` /
+  ``runtime_facts`` / ``caller_component``) are assembled in
+  :func:`crackerjack.mcp.oneiric_runtime.report_runtime_to_oneiric`,
   NOT inside this builder. This keeps the FastMCP-side enumeration
-  independent from the Oneiric envelope so the two surfaces can evolve
+  independent from the Oneiric wire shape so the two surfaces can evolve
   separately.
 
 Design rules (mirroring ``mahavishnu.core.runtime_facts``):
@@ -41,9 +42,10 @@ class RuntimeFactsBuilder:
 
     The returned dict matches the canonical wire shape consumed by
     :func:`crackerjack.mcp.oneiric_runtime.report_runtime_to_oneiric`.
-    The Oneiric envelope is NOT constructed in this builder; it lives
-    in the calling report_runtime_to_oneiric path so the two surfaces
-    (MCP introspection vs Oneiric push) can evolve independently.
+    The Oneiric report arguments are NOT constructed in this builder;
+    they live in the calling report_runtime_to_oneiric path so the two
+    surfaces (MCP introspection vs Oneiric push) can evolve
+    independently.
 
     The builder is intentionally pure-introspection: ``build_all`` does
     not ``await`` anything. Live HTTP probing is out of scope and

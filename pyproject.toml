@@ -58,7 +58,12 @@ dependencies = [
     # ``crackerjack.skills_signer`` is a thin re-export of it.
     # 0.39.0 is the floor that carries ``mcp_common.instruction_drift``:
     # the shared instruction-drift audit lives there rather than here.
-    "mcp-common>=0.39.0",
+    # 0.40.0 is the floor that carries ``mcp_common.auth.local_token``
+    # and ``mcp_common.clients.tool_result_payload``: the Oneiric runtime
+    # push resolves a per-component bearer token with
+    # ``resolve_service_token("crackerjack")`` and reports through
+    # ``CommonMCPClient``, which decodes with that helper.
+    "mcp-common>=0.40.0",
     "mdformat>=1.0.0",
     # mdformat 1.0.0 core has NO frontmatter support: given a document
     # whose first line is `---` it rewrites the YAML frontmatter fence

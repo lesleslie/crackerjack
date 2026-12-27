@@ -6,7 +6,7 @@ Covers three contracts:
   into a structured list with name / description / parameters.
 * No file in the runtime-facts push path imports ``oneiric`` —
   isolation is enforced by source-grep.
-* The Oneiric push fails soft: when ``httpx`` raises, the helper
+* The Oneiric push fails soft: when the push raises, the helper
   returns cleanly without propagating the exception.
 """
 
@@ -18,7 +18,6 @@ import unittest
 from pathlib import Path
 from typing import Any
 from unittest import mock
-
 
 NEW_FILE_PATHS = (
     Path(__file__).resolve().parents[1] / "core" / "runtime_facts.py",
@@ -69,7 +68,10 @@ class CrackerjackRuntimeFactsTests(unittest.TestCase):
             "crackerjack_run": _make_fake_tool(
                 "crackerjack_run",
                 description="Run quality checks",
-                parameters={"type": "object", "properties": {"level": {"type": "string"}}},
+                parameters={
+                    "type": "object",
+                    "properties": {"level": {"type": "string"}},
+                },
             ),
             "search_code": _make_fake_tool(
                 "search_code",
@@ -160,7 +162,7 @@ class CrackerjackRuntimeFactsTests(unittest.TestCase):
                 )
 
     def test_crackerjack_fail_soft_on_push_failure(self) -> None:
-        """Helper returns cleanly when ``httpx`` raises."""
+        """Helper returns cleanly when the push raises."""
         from crackerjack.mcp import oneiric_runtime
 
         app = _make_fake_app(

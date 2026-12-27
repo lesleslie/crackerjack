@@ -907,7 +907,7 @@ requires-dist = [
     { name = "libcst", specifier = ">=1.9.0" },
     { name = "linkcheckmd", specifier = ">=1.4.0" },
     { name = "markdown-it-py", specifier = ">=4.0.0" },
-    { name = "mcp-common", specifier = ">=0.39.0" },
+    { name = "mcp-common", specifier = ">=0.40.0" },
     { name = "mdformat", specifier = ">=1.0.0" },
     { name = "mdformat-frontmatter", specifier = ">=2.2.0" },
     { name = "mdformat-ruff", specifier = ">=0.1.3" },
