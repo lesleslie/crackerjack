@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import typing as t
+from contextlib import suppress
 from pathlib import Path
 
 from oneiric.core.config import OneiricMCPConfig
@@ -27,14 +28,12 @@ def _llama_server_default_url() -> str:
     env_url = os.getenv("LLAMA_SERVER_URL", "").strip()
     if env_url:
         return env_url
-    try:
+    with suppress(Exception):
         from oneiric.routing import load_catalogue
 
         for provider in load_catalogue().providers:
             if provider.name == "llama_server" and provider.base_url:
                 return str(provider.base_url).rstrip("/")
-    except Exception:
-        pass
     return ""
 
 
