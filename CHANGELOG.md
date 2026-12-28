@@ -10,6 +10,17 @@ blocks_on: []
 topic: changelog
 ---
 
+## [0.97.3] - 2026-12-27
+
+### Fixed
+
+- mcp: Keep /health feed read off the event loop and skip blob scan
+- tools: Skip runtime state dirs when scanning gitignore files
+
+### Internal
+
+- deps: Raise oneiric floor to >=0.43.0
+
 ## [0.97.2] - 2026-12-27
 
 ### Changed
