@@ -10,6 +10,22 @@ blocks_on: []
 topic: changelog
 ---
 
+## [0.97.2] - 2026-12-27
+
+### Changed
+
+- ai: Delete unused fixer and source provider metadata from routing catalogue
+- ai: Source embedding model from Oneiric contract
+- Exec-index/plan16-task12-runtime-client -> main
+
+### Fixed
+
+- config: Use suppress for catalogue fallback
+
+### Build
+
+- deps: Require Oneiric 0.42.3 and Crackerjack 0.97.1
+
 ## [0.97.1] - 2026-12-27
 
 ### Changed
