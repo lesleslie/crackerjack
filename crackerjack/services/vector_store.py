@@ -110,6 +110,10 @@ class VectorStore:
                 CREATE INDEX IF NOT EXISTS idx_embedding_space
                 ON embeddings(embedding_model, embedding_dim)
             """)
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS idx_embeddings_created_at
+                ON embeddings(created_at)
+            """)
 
             self._reconcile_index_contract(conn)
             conn.commit()

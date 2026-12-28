@@ -7,6 +7,7 @@ create a circular import at module load).
 
 from __future__ import annotations
 
+import asyncio
 import time
 from importlib.metadata import version as pkg_version
 from typing import TYPE_CHECKING, Any, Final
@@ -85,7 +86,9 @@ def register_crackerjack_health(mcp_app: FastMCP) -> None:
         """
         from crackerjack.mcp.health import build_health_envelope
 
-        envelope = build_health_envelope()
+        # Off the event loop: the feed-state read touches SQLite and must
+        # not block other MCP requests on the same server.
+        envelope = await asyncio.to_thread(build_health_envelope)
         if envelope is None:
             # Pre-init warm-up window. The HTTP route translates this
             # to a 503; the MCP tool can't return a status code, so

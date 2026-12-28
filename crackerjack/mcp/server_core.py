@@ -265,9 +265,9 @@ async def create_mcp_server(config: dict[str, t.Any] | None = None) -> t.Any | N
         from starlette.responses import JSONResponse
 
         from crackerjack.mcp.health import (
-            build_health_envelope,
             build_health_snapshot,
             get_health_feed_halflife_seconds,
+            health_snapshot_to_envelope,
             status_to_http_code,
         )
 
@@ -280,11 +280,13 @@ async def create_mcp_server(config: dict[str, t.Any] | None = None) -> t.Any | N
             "launcher": f"mcp_common.server.launcher@{mcp_common.__version__}",
         }
 
+        # Feed-state reads touch SQLite; run them off the event loop so a
+        # slow index read cannot stall /mcp and /health for every client.
         start = perf_counter()
-        snap = build_health_snapshot()
+        snap = await asyncio.to_thread(build_health_snapshot)
         duration_ms = (perf_counter() - start) * 1000.0
 
-        envelope = build_health_envelope()
+        envelope = health_snapshot_to_envelope(snap) if snap is not None else None
         if envelope is None:
             # Pre-init warm-up window OR init failed inside
             # create_mcp_server. Return 503 per the plan §10.3.2

@@ -345,6 +345,71 @@ def test_semantic_index_feed_populated_index_is_healthy(
     assert snapshot["status"] == StatusValue.HEALTHY
 
 
+def test_semantic_index_feed_prefers_file_tracking_timestamp(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from crackerjack.mcp import semantic_feed
+
+    db_path = tmp_path / "semantic_index.db"
+    created = "2026-01-02T03:04:05"
+    indexed = "2026-01-03T04:05:06"
+    _create_semantic_index_db(
+        db_path,
+        [("chunk-1", "/tmp/a.py", created)],
+    )
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "CREATE TABLE file_tracking ("
+            "file_path TEXT PRIMARY KEY, file_hash TEXT NOT NULL, "
+            "last_indexed TEXT NOT NULL, chunk_count INTEGER NOT NULL DEFAULT 0)"
+        )
+        conn.execute(
+            "INSERT INTO file_tracking "
+            "(file_path, file_hash, last_indexed, chunk_count) "
+            "VALUES ('/tmp/a.py', 'hash', ?, 1)",
+            (indexed,),
+        )
+        conn.commit()
+    monkeypatch.setenv(semantic_feed.SEMANTIC_INDEX_DB_ENV, str(db_path))
+    monkeypatch.setattr(semantic_feed, "semantic_producer_available", lambda: True)
+
+    feed = semantic_feed.get_semantic_index_feed_state()
+
+    assert feed.entities_count == 1
+    assert feed.last_updated_timestamp == pytest.approx(
+        datetime.fromisoformat(indexed).timestamp()
+    )
+
+
+def test_semantic_index_feed_empty_file_tracking_falls_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from crackerjack.mcp import semantic_feed
+
+    db_path = tmp_path / "semantic_index.db"
+    created = "2026-01-02T03:04:05"
+    _create_semantic_index_db(
+        db_path,
+        [("chunk-1", "/tmp/a.py", created)],
+    )
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "CREATE TABLE file_tracking ("
+            "file_path TEXT PRIMARY KEY, file_hash TEXT NOT NULL, "
+            "last_indexed TEXT NOT NULL, chunk_count INTEGER NOT NULL DEFAULT 0)"
+        )
+        conn.commit()
+    monkeypatch.setenv(semantic_feed.SEMANTIC_INDEX_DB_ENV, str(db_path))
+    monkeypatch.setattr(semantic_feed, "semantic_producer_available", lambda: True)
+
+    feed = semantic_feed.get_semantic_index_feed_state()
+
+    assert feed.entities_count == 1
+    assert feed.last_updated_timestamp == pytest.approx(
+        datetime.fromisoformat(created).timestamp()
+    )
+
+
 def test_semantic_index_feed_absent_producer_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

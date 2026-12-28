@@ -638,6 +638,7 @@ class TestEmbeddingSpaceMetadata:
                 ).fetchall()
             }
         assert "idx_embedding_space" in indexes
+        assert "idx_embeddings_created_at" in indexes
         store.close()
 
     def test_store_embeddings_writes_space_pair_and_replaces(

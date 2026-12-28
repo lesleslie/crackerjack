@@ -32,6 +32,30 @@ def semantic_producer_available() -> bool:
     return EmbeddingService(SemanticConfig()).is_model_available()
 
 
+def _read_last_indexed(conn: sqlite3.Connection) -> str | None:
+    """Return the newest indexing timestamp without scanning the blob table.
+
+    ``file_tracking`` holds one small row per indexed file and is kept in
+    sync with ``embeddings``. ``MAX(created_at)`` over ``embeddings`` has to
+    walk every row's embedding overflow pages (a full scan of the
+    multi-hundred-MB database), so it is only a fallback for index files
+    that predate the tracking table or carry no tracking rows.
+    """
+    row: sqlite3.Row | None = None
+    try:
+        row = conn.execute(
+            "SELECT MAX(last_indexed) AS last_updated FROM file_tracking",
+        ).fetchone()
+    except sqlite3.OperationalError:
+        row = None
+    if row is not None and row["last_updated"]:
+        return row["last_updated"]
+    fallback = conn.execute(
+        "SELECT MAX(created_at) AS last_updated FROM embeddings",
+    ).fetchone()
+    return fallback["last_updated"] if fallback is not None else None
+
+
 def _read_index_summary(db_path: Path) -> tuple[int, float | None]:
     """Return ``(chunk_count, last_updated_timestamp)`` from the index."""
     if not db_path.is_file():
@@ -39,16 +63,13 @@ def _read_index_summary(db_path: Path) -> tuple[int, float | None]:
     conn = sqlite3.connect(db_path)
     try:
         conn.row_factory = sqlite3.Row
-        row = conn.execute(
-            "SELECT COUNT(*) AS total_chunks, MAX(created_at) AS last_updated "
-            "FROM embeddings",
+        total_row = conn.execute(
+            "SELECT COUNT(*) AS total_chunks FROM embeddings",
         ).fetchone()
+        total = int(total_row["total_chunks"] or 0) if total_row is not None else 0
+        last_raw = _read_last_indexed(conn)
     finally:
         conn.close()
-    if row is None:
-        return 0, None
-    total = int(row["total_chunks"] or 0)
-    last_raw = row["last_updated"]
     if not last_raw:
         return total, None
     try:
