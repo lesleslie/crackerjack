@@ -1,8 +1,8 @@
 """Guard: the SessionEnd merge trigger merges but does not push.
 
-The trigger lives in ``mahavishnu.core.merge_hook``; the Claude Code hook
-in ``.claude/hooks/agent-merge-on-end.py`` is a thin adapter over it. It
-fires unattended, on every way a session ends. Pushing to ``origin`` from
+The trigger lives in ``mahavishnu.core.merge_hook`` (the Claude Code adapter
+was removed in host-integration Phase 5). It fires unattended, on every way
+a session ends. Pushing to ``origin`` from
 that path is outward-facing and hard to reverse, so the trigger invokes
 the pipeline with ``--no-push`` and the push stays the operator's step.
 """
