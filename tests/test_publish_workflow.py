@@ -1,21 +1,17 @@
-"""Test for publish workflow and CLAUDE file preservation.
+"""Test for publish workflow and instruction-file preservation.
 
 This test verifies:
-1. CLAUDE files exist at project root
+1. The canonical instruction file exists at project root
 2. Files with archive keywords are not at root
-3. mdformat is configured to skip CLAUDE files
 
-The test ensures CLAUDE files are never accidentally deleted
-or modified by documentation workflows during publish cycles.
 """
 
-import subprocess
 from pathlib import Path
 
 import pytest
 
-EXPECTED_CLAUDE_FILES = [
-    "CLAUDE.md",
+EXPECTED_INSTRUCTION_FILES = [
+    "AGENTS.md",
 ]
 
 ARCHIVE_KEYWORDS = [
@@ -27,18 +23,18 @@ ARCHIVE_KEYWORDS = [
 class TestPublishWorkflow:
     """Test suite for publish workflow."""
 
-    def test_claude_files_exist(self):
-        """Test that all expected CLAUDE files exist at project root."""
+    def test_instruction_files_exist(self):
+        """Test that the canonical instruction file exists at project root."""
         root = Path.cwd()
         missing_files = []
 
-        for filename in EXPECTED_CLAUDE_FILES:
+        for filename in EXPECTED_INSTRUCTION_FILES:
             file_path = root / filename
             if not file_path.exists():
                 missing_files.append(filename)
 
         if missing_files:
-            pytest.fail(f"Missing CLAUDE files: {', '.join(missing_files)}")
+            pytest.fail(f"Missing instruction files: {', '.join(missing_files)}")
 
     def test_no_archive_keywords_at_root(self):
         """Test that files with archive keywords are not at project root."""
@@ -91,10 +87,8 @@ class TestPublishWorkflow:
 
         content = gitignore.read_text()
 
-        # Check if docs/** or docs/ is in ignore list
-        has_docs_ignore = "docs/**" in content or "docs/" in content
-
-        # This is informational - docs/** may or may not be ignored
+        # Check if docs/** or docs/ is in ignore list; informational only
+        # - docs/** may or may not be ignored
         # depending on project needs
         assert True, "Git ignore check completed"
 

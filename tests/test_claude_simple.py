@@ -1,9 +1,9 @@
-"""Simplified test to verify CLAUDE files exist and are preserved."""
+"""Simplified test to verify the canonical instruction file exists and is preserved."""
 
 from pathlib import Path
 
-EXPECTED_CLAUDE_FILES = [
-    "CLAUDE.md",
+EXPECTED_INSTRUCTION_FILES = [
+    "AGENTS.md",
 ]
 
 ARCHIVE_KEYWORDS = [
@@ -12,21 +12,21 @@ ARCHIVE_KEYWORDS = [
 ]
 
 
-def test_all_claude_files_exist():
-    """Test that all expected CLAUDE files exist at project root."""
+def test_all_instruction_files_exist():
+    """Test that all expected instruction files exist at project root."""
     root = Path.cwd()
     missing_files = []
 
-    for filename in EXPECTED_CLAUDE_FILES:
+    for filename in EXPECTED_INSTRUCTION_FILES:
         file_path = root / filename
         if not file_path.exists():
             missing_files.append(filename)
 
     if missing_files:
-        raise AssertionError(f"Missing CLAUDE files: {', '.join(missing_files)}")
+        raise AssertionError(f"Missing instruction files: {', '.join(missing_files)}")
 
     # All files exist
-    assert all((root / fname).exists() for fname in EXPECTED_CLAUDE_FILES)
+    assert all((root / fname).exists() for fname in EXPECTED_INSTRUCTION_FILES)
 
 
 def test_files_dont_have_archive_keywords():
@@ -44,7 +44,7 @@ def test_files_dont_have_archive_keywords():
             )
 
     if issues:
-        raise AssertionError(f"Files with archive keywords at root:\n" + "\n".join(issues))
+        raise AssertionError("Files with archive keywords at root:\n" + "\n".join(issues))
 
     # No files with archive keywords at root
     assert not any(
@@ -55,6 +55,6 @@ def test_files_dont_have_archive_keywords():
 
 
 if __name__ == "__main__":
-    test_all_claude_files_exist()
+    test_all_instruction_files_exist()
     test_files_dont_have_archive_keywords()
     print("✅ All CLAUDE preservation tests passed!")
