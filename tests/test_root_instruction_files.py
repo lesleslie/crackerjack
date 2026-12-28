@@ -13,7 +13,6 @@ import stat
 from pathlib import Path
 
 import pytest
-from mcp_common.instruction_drift import POINTER_TEXT
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -43,24 +42,14 @@ class TestRootInstructionFiles:
             "Pax's repo_context autoload resolver skips symlinked roots"
         )
 
-    def test_root_claude_md_is_a_regular_file(self) -> None:
-        claude_md = REPO_ROOT / "CLAUDE.md"
-        assert claude_md.exists()
-        assert _is_regular_file(claude_md), (
-            "root CLAUDE.md must be a regular file (not a symlink)"
-        )
+    def test_root_claude_md_is_absent(self) -> None:
+        assert not (REPO_ROOT / "CLAUDE.md").exists()
 
     def test_root_agents_md_is_non_empty_with_expected_headings(self) -> None:
         content = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
         assert content.strip()
         for heading in EXPECTED_AGENTS_HEADINGS:
             assert heading in content, f"AGENTS.md is missing {heading!r}"
-
-    def test_root_claude_md_is_the_pointer_template(self) -> None:
-        content = (REPO_ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-        assert content == POINTER_TEXT
-        assert "[AGENTS.md](AGENTS.md)" in content
-        assert "pointer only" in content
 
     def test_docs_guides_agents_md_links_to_root(self) -> None:
         guides_agents = REPO_ROOT / "docs/guides/AGENTS.md"

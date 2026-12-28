@@ -185,7 +185,6 @@ class DocumentationSettings(OneiricMCPConfig):
         "AGENTS.md",
         "CHANGELOG.md",
         "NOTES.md",
-        "QWEN.md",
         "README.md",
         "RULES.md",
         "SECURITY.md",

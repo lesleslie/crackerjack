@@ -11,9 +11,8 @@ topic: lifecycle
 # Repository Guidelines
 
 This file provides the canonical instructions for working in this repository.
-It is host-neutral; `CLAUDE.md` is a pointer to this file for Claude Code, and
-Qwen-specific legacy guidance remains in `QWEN.md` until a recorded retirement
-decision says otherwise.
+It is host-neutral; Claude Code loads it directly from `AGENTS.md`. The legacy
+Claude Code pointer and `QWEN.md` files were removed on 2026-12-28.
 
 **Current Status: v0.97.3** — the released version of this package.
 
@@ -43,7 +42,7 @@ change one, change the other — a release moves them together.
 
 - Core runtime and CLI entrypoints live in `crackerjack/`; agent orchestration, prompts, and CLI commands sit in subpackages noted by their role.
 - Automation helpers live in `scripts/`, with shared fixtures in `tests/conftest.py`.
-- Documentation resides in `docs/`, `README.md`, and `AGENTS.md` (with `CLAUDE.md` as a pointer); additional examples are under `examples/`.
+- Documentation resides in `docs/`, `README.md`, and `AGENTS.md`; additional examples are under `examples/`.
 - Tests mirror the package layout in `tests/`.
 
 ## Core Features
