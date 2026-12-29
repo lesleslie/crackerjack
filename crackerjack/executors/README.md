@@ -1,4 +1,4 @@
-> Crackerjack Docs: [Main](../../README.md) | [CLAUDE.md](../../docs/guides/CLAUDE.md) | Executors
+> Crackerjack Docs: [Main](../../README.md) | [AGENTS.md](../../docs/guides/AGENTS.md) | Executors
 
 # Executors
 
@@ -532,7 +532,7 @@ LSP-aware: ~100MB (shares LSP server memory)
 
 - [Config](../config/README.md) - Executor configuration
 
-- [CLAUDE.md](../../docs/guides/CLAUDE.md) - Quality process overview
+- [AGENTS.md](../../docs/guides/AGENTS.md) - Quality process overview
 
 ## Future Enhancements
 

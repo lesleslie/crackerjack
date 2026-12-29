@@ -1,4 +1,4 @@
-> Crackerjack Docs: [Main](../../README.md) | [CLAUDE.md](../../docs/guides/CLAUDE.md) | [CLI](./README.md)
+> Crackerjack Docs: [Main](../../README.md) | [AGENTS.md](../../docs/guides/AGENTS.md) | [CLI](./README.md)
 
 # CLI
 
@@ -384,7 +384,7 @@ export CRACKERJACK_DISABLE_AUTO_WORKERS=1
 
 - [Main README](../../README.md) — Command examples and workflows
 
-- [CLAUDE.md](../../docs/guides/CLAUDE.md) — Essential commands reference
+- [AGENTS.md](../../docs/guides/AGENTS.md) — Essential commands reference
 
 ## Future Enhancements
 

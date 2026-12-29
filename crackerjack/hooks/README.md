@@ -1,4 +1,4 @@
-> Crackerjack Docs: [Main](../../README.md) | [CLAUDE.md](../../docs/guides/CLAUDE.md) | Hooks
+> Crackerjack Docs: [Main](../../README.md) | [AGENTS.md](../../docs/guides/AGENTS.md) | Hooks
 
 # Hooks
 
@@ -457,7 +457,7 @@ print(f"Cache hit rate: {result2.cache_hit_rate:.1%}")
 
 - [Config](../config/README.md) - Hook configuration and definitions
 
-- [CLAUDE.md](../../docs/guides/CLAUDE.md) - Two-stage quality process documentation
+- [AGENTS.md](../../docs/guides/AGENTS.md) - Two-stage quality process documentation
 
 ## Future Enhancements
 

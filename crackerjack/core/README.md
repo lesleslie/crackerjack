@@ -1,6 +1,6 @@
 # Core
 
-> Crackerjack Docs: [Main](../../README.md) | [CLAUDE.md](../../docs/guides/CLAUDE.md) | [Core](./README.md)
+> Crackerjack Docs: [Main](../../README.md) | [AGENTS.md](../../docs/guides/AGENTS.md) | [Core](./README.md)
 
 Core utilities, coordinators, and orchestration layer for Crackerjack's workflow management.
 
@@ -370,7 +370,7 @@ Based on Phase 2-4 refactoring audit:
 
 ## Related Documentation
 
-- [CLAUDE.md](../../docs/guides/CLAUDE.md) - Architecture overview and patterns
+- [AGENTS.md](../../docs/guides/AGENTS.md) - Architecture overview and patterns
 
 - [Models](../models/README.md) - Protocol definitions
 

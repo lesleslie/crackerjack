@@ -1,4 +1,4 @@
-> Crackerjack Docs: [Main](../../README.md) | [CLAUDE.md](../../docs/guides/CLAUDE.md) | [Config](./README.md)
+> Crackerjack Docs: [Main](../../README.md) | [AGENTS.md](../../docs/guides/AGENTS.md) | [Config](./README.md)
 
 # Config
 
@@ -459,7 +459,7 @@ testing:
 - [Services](../services/README.md) — Services access configuration via DI
 - [Managers](../managers/README.md) — Managers configure orchestration
 - [Main README](../../README.md) — Configuration examples
-- [CLAUDE.md](../../docs/guides/CLAUDE.md) — settings integration overview
+- [AGENTS.md](../../docs/guides/AGENTS.md) — settings integration overview
 
 ## Future Enhancements
 

@@ -1,4 +1,4 @@
-> Crackerjack Docs: [Main](../../../README.md) | [CLAUDE.md](../../../docs/guides/CLAUDE.md) | [Services](../README.md) | AI Services
+> Crackerjack Docs: [Main](../../../README.md) | [AGENTS.md](../../../docs/guides/AGENTS.md) | [Services](../README.md) | AI Services
 
 # AI Services
 
@@ -278,7 +278,7 @@ await limiter.acquire()
 
 - [Services](../README.md) - Parent services documentation
 
-- [CLAUDE.md](../../../docs/guides/CLAUDE.md) - AI agent system overview
+- [AGENTS.md](../../../docs/guides/AGENTS.md) - AI agent system overview
 
 ## Future Enhancements
 

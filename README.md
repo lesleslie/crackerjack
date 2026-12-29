@@ -1612,7 +1612,7 @@ python -m crackerjack run
 **🔗 Related Documentation**
 
 - **Advanced Features**: See `docs/README.md` - consolidated advanced flags
-- **Developer Guide**: [CLAUDE.md](./CLAUDE.md) - AI assistant guidelines and developer commands
+- **Developer Guide**: [AGENTS.md](./AGENTS.md) - AI assistant guidelines and developer commands
 
 ______________________________________________________________________
 

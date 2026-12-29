@@ -1,6 +1,6 @@
 # Models
 
-> Crackerjack Docs: [Main](../../README.md) | [CLAUDE.md](../../docs/guides/CLAUDE.md) | [Models](./README.md)
+> Crackerjack Docs: [Main](../../README.md) | [AGENTS.md](../../docs/guides/AGENTS.md) | [Models](./README.md)
 
 Data models, schemas, and protocol definitions for the Crackerjack architecture.
 
@@ -290,7 +290,7 @@ class MyConfig(BaseModel):
 
 ## Related Documentation
 
-- [CLAUDE.md](../../docs/guides/CLAUDE.md) - Architecture patterns and DI guidelines
+- [AGENTS.md](../../docs/guides/AGENTS.md) - Architecture patterns and DI guidelines
 - [Managers](../managers/README.md) - Protocol implementations
 - [Services](../services/README.md) - Service layer implementations
 - [Core](../core/README.md) - Coordinators and orchestration

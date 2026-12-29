@@ -13,6 +13,6 @@ See project root `README.md` and `docs/` for details.
 ## Related
 
 - [Main Documentation](../README.md) - Project overview and getting started
-- [CLAUDE.md](../CLAUDE.md) - Architecture and development guidelines
+- [AGENTS.md](../AGENTS.md) - Architecture and development guidelines
 - [CLI](./cli/README.md) - Command-line interface
 - [MCP](./mcp/README.md) - Model Context Protocol server
