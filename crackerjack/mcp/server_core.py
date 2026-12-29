@@ -34,7 +34,7 @@ except ImportError:
     tomli = None  # ty: ignore[invalid-assignment]
 
 try:
-    from fastmcp import FastMCP
+    from mcp_common.fastmcp import FastMCP
 
     _mcp_available = True
 except ImportError:
@@ -43,7 +43,7 @@ except ImportError:
 
 
 try:
-    from fastmcp.server.middleware.rate_limiting import RateLimitingMiddleware
+    from mcp_common.fastmcp import RateLimitingMiddleware
 
     RATE_LIMITING_AVAILABLE = True
 except ImportError:

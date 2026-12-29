@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from crackerjack.mcp.tools.eventbridge_tools import register_eventbridge_tools
 
 if TYPE_CHECKING:
-    from fastmcp import FastMCP
+    from mcp_common.fastmcp import FastMCP
 
 
 def _eventbridge_enabled() -> bool:

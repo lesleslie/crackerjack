@@ -39,7 +39,7 @@ from mcp_common.tools.dispatch import ALL_TOOLS
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-    from fastmcp import FastMCP
+    from mcp_common.fastmcp import FastMCP
 
 
 # MCP Tool Tier Assignment (per spec MCP F1, dd9d9c05).

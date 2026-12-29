@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from fastmcp import FastMCP
+from mcp_common.fastmcp import FastMCP
 
 if TYPE_CHECKING:
     from crackerjack.languages.base import LifecycleResult

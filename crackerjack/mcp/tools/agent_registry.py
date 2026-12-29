@@ -62,7 +62,7 @@ from mcp_common.agents_tools import build_register_agents_tools
 from mcp_common.canonical_schemas.agent import AgentCanonicalSchema
 
 if TYPE_CHECKING:
-    from fastmcp import FastMCP
+    from mcp_common.fastmcp import FastMCP
 
 logger = logging.getLogger(__name__)
 

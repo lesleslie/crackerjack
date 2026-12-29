@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
-from fastmcp import FastMCP
+from mcp_common.fastmcp import FastMCP
 from pydantic import Field, validate_call
 
 from crackerjack.integration.mahavishnu_integration import (

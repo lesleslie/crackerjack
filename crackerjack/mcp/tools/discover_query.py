@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from fastmcp import FastMCP
+from mcp_common.fastmcp import FastMCP
 
 _FIXTURE_PATH = (
     Path(__file__).resolve().parents[3]

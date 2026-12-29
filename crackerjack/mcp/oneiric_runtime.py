@@ -34,7 +34,7 @@ from mcp_common.auth.local_token import resolve_service_token
 from mcp_common.clients import CommonMCPClient, tool_result_payload
 
 if TYPE_CHECKING:
-    from fastmcp import FastMCP
+    from mcp_common.fastmcp import FastMCP
 
 
 logger = logging.getLogger(__name__)
