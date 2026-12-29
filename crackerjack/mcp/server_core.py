@@ -265,10 +265,13 @@ async def create_mcp_server(config: dict[str, t.Any] | None = None) -> t.Any | N
         from starlette.responses import JSONResponse
 
         from crackerjack.mcp.health import (
+            HEALTH_METRICS_REPO,
             build_health_snapshot,
+            collect_tool_annotations_check,
             get_health_feed_halflife_seconds,
             health_snapshot_to_envelope,
-            status_to_http_code,
+            health_status_to_http_code,
+            merge_tool_annotations_entry,
         )
 
         # REQ-005: surface the launcher version so MCP clients can verify
@@ -313,7 +316,16 @@ async def create_mcp_server(config: dict[str, t.Any] | None = None) -> t.Any | N
                 status_code=503,
             )
 
-        http_code = status_to_http_code(snap) if snap is not None else 503
+        # REQ-FLEETMEM-004 Phase 4: report ToolAnnotations coverage over
+        # the served tools/list. The counter lands on the same registry
+        # the aggregator metrics use.
+        annotation_entry = await collect_tool_annotations_check(
+            mcp_app,
+            registry=REGISTRY,
+            repo=HEALTH_METRICS_REPO,
+        )
+        envelope = merge_tool_annotations_entry(envelope, annotation_entry)
+        http_code = health_status_to_http_code(envelope["status"])
 
         # Update prometheus metrics with the aggregator's verdict so
         # the alerts in config/prometheus/health_aggregator_alerts.yml

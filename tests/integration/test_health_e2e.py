@@ -19,6 +19,7 @@ import sqlite3
 import time
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 from mcp_common.health.aggregator import aggregate_feed_states
@@ -486,3 +487,247 @@ def test_health_snapshot_includes_semantic_index(
     assert snapshot is not None
     assert set(snapshot["checks"]) == {"skills_signer", "semantic_index"}
     assert snapshot["checks"]["semantic_index"]["entities_count"] == 3
+
+
+# ---------------------------------------------------------------------------
+# Tool annotations feed (mcp-common 0.41.0, REQ-FLEETMEM-004)
+# ---------------------------------------------------------------------------
+
+_ANNOTATION_HINTS: dict[str, bool] = {
+    "read_only_hint": True,
+    "destructive_hint": False,
+    "idempotent_hint": True,
+    "open_world_hint": False,
+}
+
+
+def _served_tool(name: str, *, annotated: bool) -> object:
+    """A tool object as ``tools/list`` carries it, annotated or bare."""
+    from types import SimpleNamespace
+
+    annotations = SimpleNamespace(**_ANNOTATION_HINTS) if annotated else None
+    return SimpleNamespace(name=name, annotations=annotations)
+
+
+def _server_listing(*tools: object) -> Any:
+    """A server object whose ``list_tools()`` returns ``tools``."""
+    from types import SimpleNamespace
+
+    async def _list_tools(*_args: object, **_kwargs: object) -> list[object]:
+        return list(tools)
+
+    return SimpleNamespace(list_tools=_list_tools)
+
+
+async def test_tool_annotations_check_ok_when_every_tool_is_annotated() -> None:
+    """All served tools annotated → healthy feed with full coverage."""
+    from crackerjack.mcp.health import collect_tool_annotations_check
+
+    server = _server_listing(
+        _served_tool("crackerjack_execute", annotated=True),
+        _served_tool("get_health", annotated=True),
+    )
+
+    check = await collect_tool_annotations_check(server)
+
+    assert check["ok"] is True
+    assert check["status"] == "healthy"
+    assert check["healthy"] is True
+    assert check["annotated_count"] == check["total_count"] == 2
+    assert check["missing_count"] == 0
+    assert check["reason_codes"] == []
+    assert check["feed"] == "tool_annotations"
+    assert check["source"] == (
+        "mcp_common.health.tool_annotations.collect_tool_annotations_health"
+    )
+
+
+async def test_tool_annotations_check_degrades_when_a_tool_is_unannotated() -> None:
+    """One unannotated tool → degraded entry with a non-zero missing count."""
+    from crackerjack.mcp.health import collect_tool_annotations_check
+
+    server = _server_listing(
+        _served_tool("crackerjack_execute", annotated=True),
+        _served_tool("crackerjack_unannotated", annotated=False),
+    )
+
+    check = await collect_tool_annotations_check(server)
+
+    assert check["ok"] is False
+    assert check["status"] == "degraded"
+    assert check["healthy"] is False
+    assert check["missing_count"] == 1
+    assert check["missing_count"] > 0
+    assert check["annotated_count"] == 1
+    assert check["total_count"] == 2
+    assert check["errors_total"] == 1
+    assert check["reason_codes"]
+    assert check["feed"] == "tool_annotations"
+
+
+async def test_tool_annotations_check_degrades_when_listing_fails() -> None:
+    """A listing failure records degraded instead of breaking /health."""
+    from types import SimpleNamespace
+
+    from crackerjack.mcp.health import collect_tool_annotations_check
+
+    async def _failing_list_tools(*_args: object, **_kwargs: object) -> list[object]:
+        msg = "tools/list unavailable"
+        raise RuntimeError(msg)
+
+    server = SimpleNamespace(list_tools=_failing_list_tools)
+
+    check = await collect_tool_annotations_check(server)
+
+    assert check["ok"] is False
+    assert check["status"] == "degraded"
+    assert check["healthy"] is False
+    assert check["reason_codes"] == ["tool_listing_failed"]
+    assert check["feed"] == "tool_annotations"
+    assert check["source"]
+
+
+async def test_tool_annotations_check_increments_missing_counter() -> None:
+    """The ``mcp_common.tool.annotation_missing`` counter increments."""
+    from prometheus_client import CollectorRegistry
+
+    from crackerjack.mcp.health import collect_tool_annotations_check
+
+    server = _server_listing(
+        _served_tool("crackerjack_unannotated", annotated=False),
+    )
+    registry = CollectorRegistry()
+
+    await collect_tool_annotations_check(
+        server,
+        registry=registry,
+        repo="crackerjack",
+    )
+
+    assert (
+        registry.get_sample_value(
+            "mcp_common_tool_annotation_missing_total",
+            {"repo": "crackerjack"},
+        )
+        == 1.0
+    )
+
+
+async def test_acollect_health_envelope_merges_tool_annotations(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The envelope carries the feed entry and folds in its degraded status."""
+    from crackerjack.mcp import health as health_module
+    from crackerjack.mcp.signer_feed import SignerFeedState
+    from crackerjack.skills_signer import (
+        SkillsSigner,
+        build_pubkey_manifest,
+        generate_keypair,
+    )
+
+    keypair = generate_keypair()
+    signer_state = SignerFeedState(
+        manifest=build_pubkey_manifest(keypair),
+        signer=SkillsSigner.from_keypair(keypair),
+    )
+    signer_state.record_cycle()
+    monkeypatch.setattr(
+        "crackerjack.mcp.signer_feed._signer_feed_state",
+        signer_state,
+    )
+    semantic_state = HealthFeedState(
+        entities_count=3,
+        last_updated_timestamp=time.time(),
+        cycles_total=1,
+        errors_total=0,
+        ingester_running=True,
+    )
+    monkeypatch.setattr(
+        health_module,
+        "get_semantic_index_feed_state",
+        lambda: semantic_state,
+    )
+    server = _server_listing(
+        _served_tool("crackerjack_unannotated", annotated=False),
+    )
+
+    envelope = await health_module.acollect_health_envelope(server)
+
+    assert envelope is not None
+    check = envelope["checks"]["tool_annotations"]
+    assert check["missing_count"] > 0
+    assert "tool_annotations" in envelope["degraded_feeds"]
+    assert envelope["status"] == "degraded"
+
+
+def _stable_feed(check: dict[str, Any]) -> dict[str, Any]:
+    """Drop the timestamp, which differs between two health probes."""
+    return {k: v for k, v in check.items() if k != "last_updated_timestamp"}
+
+
+async def test_tool_annotations_feed_matches_between_http_and_mcp(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Both surfaces report the same tool_annotations entry."""
+    from fastmcp import Client
+    from starlette.testclient import TestClient
+
+    from crackerjack.mcp.server_core import create_mcp_server
+
+    monkeypatch.setenv("CRACKERJACK_TOOL_PROFILE", "minimal")
+    server = await create_mcp_server({"http_port": 8676, "http_host": "127.0.0.1"})
+    assert server is not None
+    http_client = TestClient(server.http_app())
+
+    async with Client(server) as mcp_client:
+
+        async def _probe_both() -> tuple[int, dict[str, Any], dict[str, Any]]:
+            http_response = http_client.get("/health")
+            result = await mcp_client.call_tool("get_health", {})
+            assert result.is_error is False
+            mcp_body = result.structured_content
+            assert mcp_body is not None
+            return http_response.status_code, http_response.json(), mcp_body
+
+        # The real server annotates every registered tool (mcp-common's
+        # FastMCP installs ToolAnnotationsTransform). Both surfaces agree
+        # on full coverage.
+        status_code, http_body, mcp_body = await _probe_both()
+        http_check = http_body["checks"]["tool_annotations"]
+        mcp_check = mcp_body["checks"]["tool_annotations"]
+        assert http_check["status"] == "healthy"
+        assert http_check["annotated_count"] == http_check["total_count"] > 0
+        assert http_check["missing_count"] == 0
+        assert _stable_feed(mcp_check) == _stable_feed(http_check)
+        assert status_code == 200
+
+        # A degraded measurement must degrade both surfaces identically.
+        async def _degraded(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+            return {
+                "name": "tool_annotations",
+                "status": "degraded",
+                "healthy": False,
+                "reason_codes": ["annotation_missing"],
+                "entities_count": 1,
+                "last_updated_timestamp": 1234.5,
+                "cycles_total": 1,
+                "errors_total": 1,
+                "annotated_count": 1,
+                "total_count": 2,
+                "missing_count": 1,
+            }
+
+        monkeypatch.setattr(
+            "mcp_common.health.tool_annotations.collect_tool_annotations_health",
+            _degraded,
+        )
+        status_code, http_body, mcp_body = await _probe_both()
+
+    http_check = http_body["checks"]["tool_annotations"]
+    mcp_check = mcp_body["checks"]["tool_annotations"]
+    assert http_check["status"] == "degraded"
+    assert http_check["missing_count"] > 0
+    assert http_check["reason_codes"]
+    assert _stable_feed(mcp_check) == _stable_feed(http_check)
+    assert mcp_body["status"] == "degraded"
+    assert status_code == 503

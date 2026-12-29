@@ -7,7 +7,6 @@ create a circular import at module load).
 
 from __future__ import annotations
 
-import asyncio
 import time
 from importlib.metadata import version as pkg_version
 from typing import TYPE_CHECKING, Any, Final
@@ -54,8 +53,9 @@ def register_crackerjack_health(mcp_app: FastMCP) -> None:
 
     Also registers :func:`get_health` — the MCP-tool
     counterpart of the ``/health`` HTTP route. Both surfaces route
-    through :func:`crackerjack.mcp.health.build_health_envelope` so
-    they agree on the same feed-state (REQ-HC-003 in
+    through :func:`crackerjack.mcp.health.acollect_health_envelope`
+    so they agree on the same feed-state, including the
+    ``tool_annotations`` feed (REQ-HC-003 in
     ``docs/plans/2026-10-09-mcp-health-check-enrichment.md``).
 
     ``get_health`` is a fleet-wide shared name (it returns the canonical
@@ -84,11 +84,22 @@ def register_crackerjack_health(mcp_app: FastMCP) -> None:
         per-feed names where ``healthy=False`` (per plan §1
         acceptance gate).
         """
-        from crackerjack.mcp.health import build_health_envelope
+        from prometheus_client import REGISTRY
+
+        from crackerjack.mcp.health import (
+            HEALTH_METRICS_REPO,
+            acollect_health_envelope,
+        )
 
         # Off the event loop: the feed-state read touches SQLite and must
-        # not block other MCP requests on the same server.
-        envelope = await asyncio.to_thread(build_health_envelope)
+        # not block other MCP requests on the same server. The
+        # ``tool_annotations`` measurement runs against ``mcp_app`` so
+        # this tool and the HTTP route report the same coverage.
+        envelope = await acollect_health_envelope(
+            mcp_app,
+            registry=REGISTRY,
+            repo=HEALTH_METRICS_REPO,
+        )
         if envelope is None:
             # Pre-init warm-up window. The HTTP route translates this
             # to a 503; the MCP tool can't return a status code, so
