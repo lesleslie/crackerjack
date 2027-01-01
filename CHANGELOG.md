@@ -10,6 +10,23 @@ blocks_on: []
 topic: changelog
 ---
 
+## [0.98.0] - 2027-01-01
+
+### Changed
+
+- Feat/crackerjack-annotations-health-2026-12-29 -> main
+- Feat/tool-annotations-2026-12-28 -> main
+- Fix/dead-claude-links-2026-12-28 -> main
+
+### Fixed
+
+- Remove import-time logging configuration and make the logging shim configure-free
+
+### Internal
+
+- hostint: Remove Claude merge adapter for Phase 5
+- instructions: Remove repository-level CLAUDE.md/QWEN.md files
+
 ## [0.97.3] - 2026-12-27
 
 ### Fixed

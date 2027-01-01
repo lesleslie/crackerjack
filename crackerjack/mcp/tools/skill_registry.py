@@ -59,7 +59,7 @@ from mcp_common.canonical_schemas.skill import SkillCanonicalSchema
 from mcp_common.skills_tools import build_register_skills_tools
 
 if TYPE_CHECKING:
-    from mcp_common.fastmcp import FastMCP
+    from fastmcp import FastMCP
 
 logger = logging.getLogger(__name__)
 

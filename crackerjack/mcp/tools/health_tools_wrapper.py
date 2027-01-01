@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, Final
 from mcp_common.health import DependencyConfig, register_health_tools
 
 if TYPE_CHECKING:
-    from mcp_common.fastmcp import FastMCP
+    from fastmcp import FastMCP
 
 
 _HEALTH_DEPENDENCIES: dict[str, DependencyConfig] = {

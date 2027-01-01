@@ -17,8 +17,10 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from mcp_common.fastmcp import FastMCP
+if TYPE_CHECKING:
+    from fastmcp import FastMCP
 
 _FIXTURE_PATH = (
     Path(__file__).resolve().parents[3]

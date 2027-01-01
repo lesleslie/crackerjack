@@ -284,8 +284,7 @@ def merge_tool_annotations_entry(
         for code in entry.get("reason_codes", []):
             if code not in reason_codes:
                 reason_codes.append(code)
-    return {
-        **envelope,
+    return envelope | {
         "status": status,
         "checks": checks,
         "reason_codes": reason_codes,

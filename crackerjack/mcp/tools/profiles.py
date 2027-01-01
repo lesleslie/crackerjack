@@ -36,10 +36,14 @@ from typing import TYPE_CHECKING
 from mcp_common.tools import ToolProfile
 from mcp_common.tools.dispatch import ALL_TOOLS
 
+# The dispatch protocol in ``mcp_common.tools.dispatch`` types the server as
+# the upstream ``fastmcp.FastMCP``; the ``mcp_common.fastmcp.FastMCP`` wrapper
+# is a subclass of it, so annotating against the base class keeps these
+# registration callables assignable to ``RegisterFn``.
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-    from mcp_common.fastmcp import FastMCP
+    from fastmcp import FastMCP
 
 
 # MCP Tool Tier Assignment (per spec MCP F1, dd9d9c05).

@@ -14,7 +14,7 @@ This file provides the canonical instructions for working in this repository.
 It is host-neutral; Claude Code loads it directly from `AGENTS.md`. The legacy
 Claude Code pointer and `QWEN.md` files were removed on 2026-12-28.
 
-**Current Status: v0.97.3** — the released version of this package.
+**Current Status: v0.98.0** — the released version of this package.
 
 `scripts/stamp_version.py` rewrites that line from `pyproject.toml`, and the
 release audit (`crackerjack/checks/release_audit.py`) checks it. If you
