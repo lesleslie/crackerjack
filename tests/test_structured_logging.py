@@ -9,6 +9,7 @@ import pytest
 import structlog
 
 from crackerjack.services.logging import (
+    _QUIET_LOGGER_NAMES,
     LoggingContext,
     add_correlation_id,
     get_correlation_id,
@@ -264,3 +265,102 @@ class TestLoggingIntegration:
             assert len(log_content.strip()) == 0
         finally:
             log_file.unlink(missing_ok=True)
+
+
+@pytest.fixture
+def restore_root_logging_state():
+    """Hand the process back the logging state ``configure_cli_logging`` mutates.
+
+    A configure call replaces the root handlers, sets the root level and
+    resets the ``crackerjack`` / third-party loggers, so a test that calls
+    the entry point must restore what it found (plan section 7, rule 3: a
+    test may call the entry point it exercises or simulate a third-party
+    import, restoring the prior state).
+    """
+    root = logging.getLogger()
+    root_handlers = list(root.handlers)
+    root_level = root.level
+    quieted = [
+        logging.getLogger(name) for name in ("crackerjack", *_QUIET_LOGGER_NAMES)
+    ]
+    quieted_state = [(logger.level, logger.propagate) for logger in quieted]
+
+    yield
+
+    root.handlers[:] = root_handlers
+    root.setLevel(root_level)
+    for logger, (level, propagate) in zip(quieted, quieted_state, strict=True):
+        logger.setLevel(level)
+        logger.propagate = propagate
+
+
+class TestConfigureCliLogging:
+    def test_non_debug_quiets_oneiric_config_load_events(
+        self, tmp_path, monkeypatch, capsys, restore_root_logging_state
+    ) -> None:
+        """A non-debug CLI configure silences oneiric's INFO config-load events.
+
+        oneiric's ``config`` logger is a bare structlog name that the stdlib
+        quieting cannot reach, so the WARNING wrapper is what filters it. The
+        debug half proves the event path is live, so the first half is not
+        vacuous, and pins that debug leaves the quieted loggers restored.
+        ``restore_root_logging_state`` hands back the root handlers, the root
+        level and the quieted loggers this test mutates.
+        """
+        import oneiric.core.config as oneiric_config
+
+        from crackerjack.config import CrackerjackSettings, load_settings
+        from crackerjack.services.logging import configure_cli_logging
+
+        explicit = tmp_path / "crackerjack.yaml"
+        explicit.write_text("app:\n  name: crackerjack\n")
+        monkeypatch.setenv("CRACKERJACK_CONFIG", str(explicit))
+
+        def rebind_oneiric_config_logger() -> None:
+            # oneiric's module-level proxy freezes on first use while caching
+            # is on; a fresh proxy binds under the configuration under test.
+            monkeypatch.setattr(
+                oneiric_config, "logger", structlog.get_logger("config")
+            )
+
+        rebind_oneiric_config_logger()
+        configure_cli_logging(False)
+        load_settings(CrackerjackSettings)
+
+        captured = capsys.readouterr()
+        assert "explicit-config-loaded" not in captured.out + captured.err
+        assert "explicit-config-applied" not in captured.out + captured.err
+        assert logging.getLogger("crackerjack").level == logging.WARNING
+        assert logging.getLogger("oneiric").level == logging.WARNING
+        assert logging.getLogger("oneiric").propagate is False
+
+        rebind_oneiric_config_logger()
+        configure_cli_logging(True)
+        load_settings(CrackerjackSettings)
+
+        captured = capsys.readouterr()
+        assert "explicit-config-loaded" in captured.out + captured.err
+        assert "explicit-config-applied" in captured.out + captured.err
+        assert logging.getLogger("crackerjack").level == logging.NOTSET
+        assert logging.getLogger("oneiric").level == logging.NOTSET
+        assert logging.getLogger("oneiric").propagate is True
+
+
+def test_get_logger_does_not_configure_structlog(monkeypatch) -> None:
+    """get_logger hands back a logger without configuring structlog.
+
+    Only an entry point configures logging (plan section 7, rule 3), so
+    importing or calling ``get_logger`` must leave structlog's configuration
+    alone. The test is hermetic: it calls neither ``setup_structured_logging``
+    nor any other configure path, and ``monkeypatch`` restores
+    ``structlog.configure`` afterwards.
+    """
+    configure_calls: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        structlog, "configure", lambda **kwargs: configure_calls.append(kwargs)
+    )
+
+    logger = get_logger("test.module")
+
+    assert configure_calls == []
+    assert hasattr(logger, "info")

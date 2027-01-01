@@ -17,10 +17,6 @@ _correlation_id_var: ContextVar[str | None] = ContextVar(
     default=None,
 )
 
-_logger_cache: dict[str, Any] = {}
-_configured: bool = False
-_processors: list[Callable[..., dict[str, Any]] | Any] = []
-
 
 def add_correlation_id(
     _: Any,
@@ -47,20 +43,13 @@ def set_correlation_id(correlation_id: str) -> None:
     _correlation_id_var.set(correlation_id)
 
 
-def _configure_structlog_correlation(
-    *,
-    level: str,
-    json_output: bool,
-) -> None:
+def _configure_structlog_correlation(*, level: str) -> None:
     import logging as stdlib_logging
 
     current_cfg = structlog.get_config()
     base_processors = list(current_cfg.get("processors", []))
     if add_correlation_id not in base_processors:
         base_processors.insert(0, add_correlation_id)
-
-    global _processors
-    _processors = base_processors
 
     structlog.configure(
         processors=base_processors,
@@ -87,17 +76,67 @@ def setup_structured_logging(
     )
     oneiric_configure(oneiric_cfg)
 
-    _configure_structlog_correlation(level=level, json_output=json_output)
-    _logger_cache.clear()
-    _configured = True
+    _configure_structlog_correlation(level=level)
+
+
+# Third-party stdlib loggers quieted for a non-debug CLI run. oneiric's own
+# structlog loggers resolve to bare stdlib names (``config``, ``plugins``,
+# ``runtime`` ...), which these names cannot reach, so the non-debug path
+# configures at WARNING and lets the structlog wrapper filter their INFO
+# events. This loop keeps the named loggers at WARNING and stops the oneiric
+# ones propagating into the CLI's handlers.
+_QUIET_LOGGER_NAMES = (
+    "uvicorn",
+    "fastapi",
+    "httpx",
+    "httpcore",
+    "oneiric",
+    "Oneiric",
+    "oneiric.core",
+    "oneiric.runtime",
+)
+_ONEIRIC_LOGGER_NAMES = frozenset(
+    {"oneiric", "Oneiric", "oneiric.core", "oneiric.runtime"}
+)
+
+
+def configure_cli_logging(debug: bool) -> None:
+    """Configure logging for a crackerjack CLI command.
+
+    Importing ``crackerjack`` no longer touches logging state, so every CLI
+    entry point configures it here. A non-debug run configures at WARNING:
+    the structlog wrapper then filters INFO events from every logger name,
+    including oneiric's bare ``config`` / ``plugins`` / ``runtime`` loggers
+    that the stdlib quieting below cannot reach - the floor the removed
+    import-time block applied. ``debug`` keeps DEBUG and restores any
+    quieting an earlier non-debug configure applied.
+    """
+    import logging as stdlib_logging
+
+    setup_structured_logging(
+        level="DEBUG" if debug else "WARNING",
+        json_output=False,
+    )
+
+    if debug:
+        # The root callback may have configured a non-debug run before ``run``
+        # reconfigured with its parsed flag; debug must not inherit that.
+        for logger_name in ("crackerjack", *_QUIET_LOGGER_NAMES):
+            quieted_logger = stdlib_logging.getLogger(logger_name)
+            quieted_logger.setLevel(stdlib_logging.NOTSET)
+            quieted_logger.propagate = True
+        return
+
+    stdlib_logging.getLogger("crackerjack").setLevel(stdlib_logging.WARNING)
+
+    for logger_name in _QUIET_LOGGER_NAMES:
+        noisy_logger = stdlib_logging.getLogger(logger_name)
+        noisy_logger.setLevel(stdlib_logging.WARNING)
+        if logger_name in _ONEIRIC_LOGGER_NAMES:
+            noisy_logger.propagate = False
 
 
 def get_logger(name: str) -> Any:
-    global _configured
-    if not _configured:
-        _configure_structlog_correlation(level="INFO", json_output=False)
-        _configured = True
-
     return structlog.get_logger(name)
 
 

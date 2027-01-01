@@ -55,7 +55,20 @@ def get_console_width() -> int:
     return 70
 
 
-settings_instance = load_settings(CrackerjackSettings)
+_settings_instance: CrackerjackSettings | None = None
+
+
+def _load_settings_instance() -> CrackerjackSettings:
+    """Build ``settings_instance`` on first access instead of at import.
+
+    ``load_settings`` emits oneiric's config-load events, so calling it at
+    module import printed them before any CLI entry point had configured
+    logging.
+    """
+    global _settings_instance
+    if _settings_instance is None:
+        _settings_instance = load_settings(CrackerjackSettings)
+    return _settings_instance
 
 
 def register_services() -> None:
@@ -73,6 +86,11 @@ _LAZY_EXPORTS: dict[str, str] = {
 
 
 def __getattr__(name: str) -> t.Any:
+    if name == "settings_instance":
+        value = _load_settings_instance()
+        globals()[name] = value
+        return value
+
     module_name = _LAZY_EXPORTS.get(name)
     if module_name is None:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
@@ -85,7 +103,9 @@ def __getattr__(name: str) -> t.Any:
 
 
 def __dir__() -> list[str]:
-    return sorted(set(__all__) | set(globals().keys()))
+    # ``settings_instance`` is lazy, so it is absent from globals() until the
+    # first access; keep listing it.
+    return sorted(set(__all__) | set(globals().keys()) | {"settings_instance"})
 
 
 __all__ = [

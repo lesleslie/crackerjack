@@ -193,3 +193,41 @@ def test_health_command_basic():
         )
     except Exception as e:
         pytest.fail(f"Unexpected error in health_command: {e}")
+
+
+def test_run_configures_debug_logging_for_ai_debug(monkeypatch) -> None:
+    """``run`` must hand ``--ai-debug`` to ``_configure_logging`` as debug.
+
+    ``CrackerjackCLI._pre_callback`` already treats ``--ai-debug`` as debug,
+    so a ``run`` that reconfigured from ``debug`` alone quieted an
+    ``--ai-debug`` run back to WARNING. ``_configure_logging`` is the first
+    statement of ``run``, so a sentinel ``load_settings`` stops the body
+    right after it and nothing else in ``run`` executes.
+    """
+    import crackerjack.__main__ as main_module
+
+    class _StopAfterConfigure(Exception):
+        pass
+
+    recorded: list[bool] = []
+    monkeypatch.setattr(
+        main_module, "_configure_logging", lambda debug: recorded.append(debug)
+    )
+
+    def _stop(*args, **kwargs):
+        raise _StopAfterConfigure
+
+    monkeypatch.setattr(main_module, "load_settings", _stop)
+
+    for debug, ai_debug, expected in (
+        (False, True, True),
+        (True, False, True),
+        (False, False, False),
+    ):
+        recorded.clear()
+        with pytest.raises(_StopAfterConfigure):
+            main_module.run(debug=debug, ai_debug=ai_debug)
+        assert recorded == [expected], (
+            f"run(debug={debug}, ai_debug={ai_debug}) configured logging "
+            f"with {recorded}, expected {[expected]}"
+        )

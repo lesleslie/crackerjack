@@ -12,15 +12,32 @@ self.component_name}`` per project AGENTS.md guidance.
 
 from __future__ import annotations
 
+import contextlib
 import logging
+import sys
 import typing as t
 from pathlib import Path
 from typing import Any
 
+import typer
 from mcp_common.cli import MCPServerCLIFactory
 from oneiric.cli.base import OneiricCLIBase
 
 logger = logging.getLogger(__name__)
+
+
+def _debug_requested() -> bool:
+    """Return True when argv carries a debug flag.
+
+    The root callback has no ``--debug`` option - only ``run`` does - so the
+    flag is read from argv. Bare ``-d`` is not sniffed: it collides with other
+    commands' short options (``audit orphans -d/--days``, pytest's ``-d``).
+    ``run`` reconfigures from its parsed ``debug`` flag anyway.
+    """
+    return any(
+        arg in ("--debug", "--ai-debug") or arg.startswith("--debug=")
+        for arg in sys.argv[1:]
+    )
 
 
 class CrackerjackCLI(OneiricCLIBase):
@@ -85,6 +102,22 @@ class CrackerjackCLI(OneiricCLIBase):
     # ------------------------------------------------------------------
     # OneiricCLIBase subclass hooks — REAL checks, not stubs.
     # ------------------------------------------------------------------
+    def _pre_callback(self, ctx: typer.Context) -> None:
+        """Configure crackerjack's logging before any command body runs.
+
+        Importing ``crackerjack`` no longer mutates logging state, so every
+        command configures it here, from the CLI entry point: ``run``,
+        ``shell``, ``health``, ``mcp start`` and the rest. Logging setup can
+        never break CLI startup: a failure here is suppressed, as the removed
+        import-time block was.
+        """
+        super()._pre_callback(ctx)
+
+        from crackerjack.services.logging import configure_cli_logging
+
+        with contextlib.suppress(Exception):
+            configure_cli_logging(_debug_requested())
+
     def _doctor_checks(self) -> dict[str, Any]:
         """Run doctor checks via the existing crackerjack health handlers.
 

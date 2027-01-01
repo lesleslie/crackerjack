@@ -296,6 +296,10 @@ def run(
 
     See docs/CLI_REFERENCE.md (Hook Configuration Files) for the full table.
     """
+    # Logging is configured before ``load_settings`` so oneiric's
+    # config-load events are emitted under crackerjack's own configuration
+    # (and quieted in non-debug mode) instead of structlog's defaults.
+    _configure_logging(debug or ai_debug)
     settings = load_settings(CrackerjackSettings)
     _print_banner()
 
@@ -307,7 +311,6 @@ def run(
         return
 
     options = _create_and_configure_options(locals())
-    _configure_logging(debug)
 
     if not _process_all_commands(locals(), options):
         return
@@ -553,6 +556,7 @@ def _configure_logging(debug: bool) -> None:
     # a real run - rather than in `LogManager.__init__`, which a
     # module-level instance would trigger at import time.
     from crackerjack.services.log_manager import migrate_legacy_logs
+    from crackerjack.services.logging import configure_cli_logging
 
     migrate_legacy_logs()
 
@@ -563,6 +567,12 @@ def _configure_logging(debug: bool) -> None:
         if "ACB_DISABLE_STRUCTURED_STDERR" in os.environ:
             del os.environ["ACB_DISABLE_STRUCTURED_STDERR"]
         os.environ["ACB_FORCE_STRUCTURED_STDERR"] = "1"
+
+    # Crackerjack's own logging route (oneiric's ``configure_logging`` plus
+    # the correlation-id processor), then the non-debug quieting. The root
+    # callback already configured it for this command; configuring again
+    # replaces the same handlers rather than stacking them.
+    configure_cli_logging(debug)
 
 
 def _execute_workflow_mode(options: Options, job_id: str | None = None) -> None:
